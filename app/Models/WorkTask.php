@@ -134,6 +134,62 @@ class WorkTask extends Model
         return $this->type === self::TYPE_DAILY;
     }
 
+    /** Bentuk tugas harian pada tab: pencatatan (tanpa turunan) atau lanjutan (dengan turunan). */
+    public const KIND_RECORD = 'record';
+    public const KIND_CHILDREN = 'children';
+
+    public const KIND_LABELS = [
+        self::KIND_RECORD => 'Pencatatan tugas harian',
+        self::KIND_CHILDREN => 'Tugas harian lanjutan',
+    ];
+
+    public static function kindParam($value): string
+    {
+        return $value === self::KIND_CHILDREN ? self::KIND_CHILDREN : self::KIND_RECORD;
+    }
+
+    /** Filter tab pada daftar tugas harian: 'all' (pencatatan + lanjutan, bawaan), record, atau children. */
+    public const KIND_ALL = 'all';
+
+    public static function kindFilterParam($value): string
+    {
+        return in_array($value, [self::KIND_RECORD, self::KIND_CHILDREN], true) ? $value : self::KIND_ALL;
+    }
+
+    /** Nama bentuk tugas untuk tampilan: Tugas proyek / Pencatatan tugas harian / Tugas harian lanjutan. */
+    public function kindLabel(): string
+    {
+        if (! $this->isDaily()) {
+            return 'Tugas proyek';
+        }
+
+        return self::KIND_LABELS[$this->has_children ? self::KIND_CHILDREN : self::KIND_RECORD];
+    }
+
+    /** Filter tab tugas harian: pencatatan (has_children = 0) atau lanjutan (has_children = 1). */
+    public function scopeOfKind($query, string $kind)
+    {
+        if ($kind === self::KIND_ALL) {
+            return $query;
+        }
+
+        return $query->where('work_tasks.has_children', $kind === self::KIND_CHILDREN);
+    }
+
+    /**
+     * Tenggat dari tanggal selesai: tanggal selesai setelah hari ini menjadi tenggat,
+     * tanggal selesai hari ini atau sebelumnya tidak punya tenggat. Mengembalikan Y-m-d atau null.
+     */
+    public static function deadlineFromEnd($endDate): ?string
+    {
+        if (! $endDate) {
+            return null;
+        }
+        $end = Carbon::parse($endDate)->startOfDay();
+
+        return $end->gt(Carbon::today()) ? $end->toDateString() : null;
+    }
+
     public function categoryLabel(): ?string
     {
         return $this->category ?: null;

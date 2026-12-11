@@ -7,6 +7,7 @@ use App\Models\Division;
 use App\Models\User;
 use App\Models\WorkCategory;
 use App\Support\TaskHistory;
+use App\Support\WorkLogReport;
 use Illuminate\Validation\ValidationException;
 use App\Models\WorkTask;
 use App\Models\WorkTaskAssignee;
@@ -31,8 +32,10 @@ class WorkTaskController extends Controller
         $status = in_array($status, ['belum', 'menunggu', 'sudah', 'batal'], true) ? $status : '';
         $divisionId = $viewer->isMentor() ? 0 : (int) $request->input('division_id');
         $type = WorkTask::typeParam($request->input('type'));
+        $kind = WorkTask::kindFilterParam($request->input('kind'));
 
         $participants = User::peserta()->inScope($viewer)->with('division')->orderByName()->get();
+        $exportCategoryMap = WorkLogReport::usedCategoriesMap($participants->pluck('id')->all());
         $userId = (int) $request->input('user_id');
         if ($userId && ! $participants->contains('id', $userId)) {
             $userId = 0;
@@ -43,6 +46,9 @@ class WorkTaskController extends Controller
             ->visibleTo($viewer)
             ->inMonth($month)
             ->where('work_tasks.type', $type)
+            ->when($type === WorkTask::TYPE_DAILY, function ($q) use ($kind) {
+                $q->ofKind($kind); // tab: pencatatan tugas harian / tugas harian lanjutan
+            })
             ->when($search !== '', function ($q) use ($search) {
                 $q->search($search);
             })
@@ -92,6 +98,12 @@ class WorkTaskController extends Controller
             WorkTask::TYPE_DAILY => WorkTask::visibleTo($viewer)->inMonth($month)->where('work_tasks.type', WorkTask::TYPE_DAILY)->count(),
         ];
 
+        $kindCounts = [
+            WorkTask::KIND_ALL => WorkTask::visibleTo($viewer)->inMonth($month)->where('work_tasks.type', WorkTask::TYPE_DAILY)->count(),
+            WorkTask::KIND_RECORD => WorkTask::visibleTo($viewer)->inMonth($month)->where('work_tasks.type', WorkTask::TYPE_DAILY)->ofKind(WorkTask::KIND_RECORD)->count(),
+            WorkTask::KIND_CHILDREN => WorkTask::visibleTo($viewer)->inMonth($month)->where('work_tasks.type', WorkTask::TYPE_DAILY)->ofKind(WorkTask::KIND_CHILDREN)->count(),
+        ];
+
         $stats = [
             'semua' => $rows->count(),
             'sudah' => $rows->filter(function ($r) { return $r['counts']['sudah'] > 0; })->count(),
@@ -118,11 +130,15 @@ class WorkTaskController extends Controller
             'search' => $search,
             'status' => $status,
             'type' => $type,
+            'kind' => $kind,
+            'kindCounts' => $kindCounts,
             'typeCounts' => $typeCounts,
             'stats' => $stats,
             'userId' => $userId,
             'divisionId' => $divisionId,
             'participants' => $participants,
+            'exportCategoryMap' => $exportCategoryMap,
+            'exportCategories' => WorkLogReport::categoryCatalog($exportCategoryMap),
             'divisions' => $viewer->isMentor() ? collect() : Division::orderBy('name')->get(),
             'isMentor' => $viewer->isMentor(),
             'viewer' => $viewer,
@@ -159,7 +175,7 @@ class WorkTaskController extends Controller
         $viewer = auth()->user();
 
         if ($request->input('type') === WorkTask::TYPE_DAILY) {
-            return view('admin.work-logs.daily-form', $this->dailyFormData($viewer, null));
+            return view('admin.work-logs.daily-form', $this->dailyFormData($viewer, null) + ['kind' => WorkTask::kindParam($request->input('kind'))]);
         }
 
         return view('admin.work-logs.form', [
@@ -183,15 +199,16 @@ class WorkTaskController extends Controller
             'description' => 'required|string|max:5000',
             'category' => 'required|string|max:40',
             'quantity_unit' => $children ? 'required|string|max:40' : 'nullable|string|max:40|required_with:quantity',
-            'deadline' => ['nullable', 'date', 'after_or_equal:' . ($children ? 'today' : 'start_date')],
         ];
         // Peserta dipilih lewat kartu: dengan turunan boleh banyak, pencatatan tepat satu.
         $rules['participants'] = $children ? 'required|array|min:1' : 'required|array|size:1';
         $rules['participants.*'] = 'integer';
+        $rules += $this->attachFormRules();
         if ($children) {
+            // Tugas harian lanjutan: tenggat opsional. Pencatatan tugas harian tidak punya tenggat.
             $rules += [
+                'deadline' => ['nullable', 'date', 'after_or_equal:today'],
                 'target_quantity' => 'nullable|integer|min:1|max:1000000',
-                'require_attachment' => 'required|in:0,1',
             ];
         } else {
             $rules += [
@@ -200,15 +217,15 @@ class WorkTaskController extends Controller
                 'quantity' => 'nullable|integer|min:0|max:1000000',
             ];
         }
-        $data = $request->validate($rules, [
+        $data = $request->validate($rules, $this->attachFormMessages() + [
             'category.required' => 'Pilih kategori.',
-            'quantity_unit.required' => 'Jenis satuan wajib diisi untuk tugas dengan turunan.',
+            'quantity_unit.required' => 'Jenis satuan wajib diisi untuk tugas harian lanjutan.',
             'quantity_unit.required_with' => 'Jenis satuan wajib diisi bila jumlah diisi.',
             'target_quantity.min' => 'Target minimal 1.',
             'deadline.after_or_equal' => 'Tenggat tidak boleh sebelum tanggal mulai tugas.',
             'participants.required' => 'Pilih minimal satu peserta magang.',
             'participants.min' => 'Pilih minimal satu peserta magang.',
-            'participants.size' => 'Pilih tepat satu peserta untuk pencatatan.',
+            'participants.size' => 'Pilih tepat satu peserta untuk pencatatan tugas harian.',
             'start_date.required' => 'Tanggal mulai wajib diisi.',
             'start_date.before_or_equal' => 'Tanggal mulai tidak boleh melewati hari ini.',
             'end_date.required' => 'Tanggal selesai wajib diisi.',
@@ -232,11 +249,15 @@ class WorkTaskController extends Controller
             return back()->withInput()->withErrors(['category' => 'Kategori tidak tersedia untuk divisi peserta yang dipilih.']);
         }
 
+        $refLinks = $this->pairLinks($data['reference_links'] ?? [], $data['reference_link_labels'] ?? []);
+        $workLinks = $this->pairLinks($data['link_urls'] ?? [], $data['link_labels'] ?? []);
+        $storedRefs = $this->storeReferenceFiles((array) $request->file('reference_files', []));
+
         $task = null;
-        DB::transaction(function () use ($data, $viewer, $users, $children, $ids, &$task) {
+        DB::transaction(function () use ($data, $viewer, $users, $children, $ids, &$task, $request, $refLinks, $workLinks, $storedRefs) {
             $hasQty = ! $children && isset($data['quantity']) && $data['quantity'] !== null;
             $unit = trim((string) ($data['quantity_unit'] ?? ''));
-            $deadline = $data['deadline'] ?? null;
+            $deadline = $children ? ($data['deadline'] ?? null) : null; // pencatatan tidak punya tenggat
             $start = $children ? now()->toDateString() : $data['start_date'];
 
             $task = WorkTask::create([
@@ -254,13 +275,15 @@ class WorkTaskController extends Controller
                 'worked_on' => $start,
                 'start_date' => $start,
                 'end_date' => $children ? $deadline : $data['end_date'],
-                'require_attachment' => $children ? (bool) $data['require_attachment'] : false,
+                'require_attachment' => $data['require_attachment'] === '1',
                 'is_self' => false,
                 'created_by' => $viewer->id,
             ]);
+            $this->addReferences($task, $storedRefs, $refLinks);
 
+            $created = [];
             foreach ($users as $u) {
-                WorkTaskAssignee::create([
+                $created[] = WorkTaskAssignee::create([
                     'work_task_id' => $task->id,
                     'user_id' => $u->id,
                     // Pencatatan oleh mentor langsung disetujui; tugas dengan turunan menunggu dikerjakan peserta.
@@ -270,10 +293,13 @@ class WorkTaskController extends Controller
                     'reviewed_by' => $children ? null : $viewer->id,
                 ]);
             }
+
+            // Lampiran hasil pengerjaan dari mentor/admin ikut ke setiap peserta.
+            $this->addAttachmentsToMany($created, (array) $request->file('files', []), $workLinks);
         });
 
         if ($children) {
-            flash()->success('Berhasil', 'Tugas dengan turunan dibuat untuk ' . count($ids) . ' peserta. Peserta menambahkan turunan dari halaman detail.');
+            flash()->success('Berhasil', 'Tugas harian lanjutan dibuat untuk ' . count($ids) . ' peserta. Peserta menambahkan turunan dari halaman detail.');
 
             return redirect()->route('work-logs.show', $task);
         }
@@ -292,12 +318,12 @@ class WorkTaskController extends Controller
             'description' => 'required|string|max:5000',
             'category' => 'required|string|max:40',
             'quantity_unit' => $children ? 'required|string|max:40' : 'nullable|string|max:40|required_with:quantity',
-            'deadline' => ['nullable', 'date', 'after_or_equal:' . ($children ? $task->workedDate()->toDateString() : 'start_date')],
+            'require_attachment' => 'required|in:0,1',
         ];
         if ($children) {
             $rules += [
+                'deadline' => ['nullable', 'date', 'after_or_equal:' . $task->workedDate()->toDateString()],
                 'target_quantity' => 'nullable|integer|min:1|max:1000000',
-                'require_attachment' => 'required|in:0,1',
                 'participants' => 'required|array|min:1',
                 'participants.*' => 'integer',
             ];
@@ -311,7 +337,7 @@ class WorkTaskController extends Controller
         $data = $request->validate($rules, [
             'participants.required' => 'Pilih minimal satu peserta magang.',
             'participants.min' => 'Pilih minimal satu peserta magang.',
-            'quantity_unit.required' => 'Jenis satuan wajib diisi untuk tugas dengan turunan.',
+            'quantity_unit.required' => 'Jenis satuan wajib diisi untuk tugas harian lanjutan.',
             'quantity_unit.required_with' => 'Jenis satuan wajib diisi bila jumlah diisi.',
             'target_quantity.min' => 'Target minimal 1.',
             'deadline.after_or_equal' => 'Tenggat tidak boleh sebelum tanggal mulai tugas.',
@@ -331,7 +357,7 @@ class WorkTaskController extends Controller
         $changes = [];
         $fmt = function ($d) { return \Carbon\Carbon::parse($d)->locale('id')->translatedFormat('d M Y'); };
         $unit = trim((string) ($data['quantity_unit'] ?? ''));
-        $deadline = $data['deadline'] ?? null;
+        $deadline = $children ? ($data['deadline'] ?? null) : null; // pencatatan tidak punya tenggat
 
         if ($task->title !== trim($data['title'])) { $changes[] = TaskHistory::change('Judul', $task->title, trim($data['title'])); }
         if ((string) $task->category !== $data['category']) { $changes[] = TaskHistory::change('Kategori', $task->category ?: '-', $data['category']); }
@@ -346,14 +372,18 @@ class WorkTaskController extends Controller
             'category' => $data['category'],
             'quantity_unit' => $unit !== '' ? $unit : null,
             'deadline' => $deadline,
+            'require_attachment' => $data['require_attachment'] === '1',
         ];
+        if ((bool) $task->require_attachment !== $update['require_attachment']) {
+            $changes[] = TaskHistory::change('Bukti pengerjaan', $task->require_attachment ? 'Wajib melampirkan' : 'Opsional', $update['require_attachment'] ? 'Wajib melampirkan' : 'Opsional');
+        }
 
         if ($children) {
             $newTarget = ! empty($data['target_quantity']) ? (int) $data['target_quantity'] : null;
             if ($task->target_quantity !== $newTarget) {
                 $changes[] = TaskHistory::change('Target total', $task->target_quantity !== null ? (string) $task->target_quantity : '-', $newTarget !== null ? (string) $newTarget : '-');
             }
-            $update += ['target_quantity' => $newTarget, 'end_date' => $deadline, 'require_attachment' => (bool) $data['require_attachment']];
+            $update += ['target_quantity' => $newTarget, 'end_date' => $deadline];
         } else {
             $newStart = \Carbon\Carbon::parse($data['start_date'])->toDateString();
             $newEnd = \Carbon\Carbon::parse($data['end_date'])->toDateString();
@@ -402,7 +432,8 @@ class WorkTaskController extends Controller
         $data = $request->validate([
             'title' => 'required|string|max:150',
             'description' => 'required|string|max:5000',
-            'deadline' => 'required|date|after_or_equal:today',
+            'start_date' => 'required|date|before_or_equal:today',
+            'end_date' => 'required|date|after_or_equal:start_date',
             'reference_files' => 'nullable|array|max:10',
             'reference_files.*' => 'file|max:10240|mimes:' . self::FILE_MIMES,
             'reference_links' => 'nullable|array|max:10',
@@ -412,13 +443,16 @@ class WorkTaskController extends Controller
             'require_attachment' => 'required|in:0,1',
             'participants' => 'required|array|min:1',
             'participants.*' => 'integer',
-        ], [
+        ] + $this->attachFormRules(), [
             'participants.required' => 'Pilih minimal satu peserta magang.',
             'participants.min' => 'Pilih minimal satu peserta magang.',
-            'deadline.required' => 'Tenggat wajib diisi.',
-            'deadline.date' => 'Tenggat tidak valid.',
-            'deadline.after_or_equal' => 'Tenggat tidak boleh sebelum hari ini.',
-        ] + $this->referenceMessages());
+            'start_date.required' => 'Tanggal mulai wajib diisi.',
+            'start_date.date' => 'Tanggal mulai tidak valid.',
+            'start_date.before_or_equal' => 'Tanggal mulai tidak boleh melewati hari ini.',
+            'end_date.required' => 'Tanggal selesai wajib diisi.',
+            'end_date.date' => 'Tanggal selesai tidak valid.',
+            'end_date.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
+        ] + $this->attachFormMessages() + $this->referenceMessages());
 
         $ids = array_values(array_unique(array_map('intval', $data['participants'])));
         $allowed = User::peserta()->inScope($viewer)->whereIn('users.id', $ids)->pluck('users.id')->all();
@@ -432,16 +466,18 @@ class WorkTaskController extends Controller
         $storedFiles = $this->storeReferenceFiles((array) $request->file('reference_files', []));
         $links = $this->pairLinks($data['reference_links'] ?? [], $data['reference_link_labels'] ?? []);
 
-        DB::transaction(function () use ($data, $viewer, $storedFiles, $links, $allowed) {
+        $workLinks = $this->pairLinks($data['link_urls'] ?? [], $data['link_labels'] ?? []);
+
+        DB::transaction(function () use ($data, $viewer, $storedFiles, $links, $allowed, $request, $workLinks) {
             $task = WorkTask::create([
                 'type' => WorkTask::TYPE_PROJECT,
                 'code' => WorkTask::generateCode(WorkTask::TYPE_PROJECT, WorkTask::divisionIdFor($viewer->id, null, $allowed)),
                 'title' => trim($data['title']),
                 'description' => trim($data['description']),
-                'deadline' => $data['deadline'],
-                // Tanggal mulai = saat tugas dibuat; tanggal selesai = tenggat.
-                'start_date' => now()->toDateString(),
-                'end_date' => $data['deadline'],
+                // Tanggal selesai setelah hari ini menjadi tenggat.
+                'deadline' => WorkTask::deadlineFromEnd($data['end_date']),
+                'start_date' => $data['start_date'],
+                'end_date' => $data['end_date'],
                 'require_attachment' => (bool) $data['require_attachment'],
                 'is_self' => false,
                 'created_by' => $viewer->id,
@@ -449,13 +485,17 @@ class WorkTaskController extends Controller
 
             $this->addReferences($task, $storedFiles, $links);
 
+            $created = [];
             foreach ($allowed as $userId) {
-                WorkTaskAssignee::create([
+                $created[] = WorkTaskAssignee::create([
                     'work_task_id' => $task->id,
                     'user_id' => $userId,
                     'status' => WorkTaskAssignee::BELUM,
                 ]);
             }
+
+            // Lampiran hasil pengerjaan dari mentor/admin ikut ke setiap peserta.
+            $this->addAttachmentsToMany($created, (array) $request->file('files', []), $workLinks);
         });
 
         flash()->success('Berhasil', 'Tugas baru berhasil dibuat untuk ' . count($allowed) . ' peserta.');
@@ -546,23 +586,21 @@ class WorkTaskController extends Controller
         $data = $request->validate([
             'title' => 'required|string|max:150',
             'description' => 'required|string|max:5000',
-            'deadline' => 'required|date|after_or_equal:' . $task->workedDate()->toDateString(),
+            'start_date' => 'required|date|before_or_equal:today',
+            'end_date' => 'required|date|after_or_equal:start_date',
             'require_attachment' => 'required|in:0,1',
             'participants' => 'required|array|min:1',
             'participants.*' => 'integer',
         ], [
             'participants.required' => 'Pilih minimal satu peserta magang.',
             'participants.min' => 'Pilih minimal satu peserta magang.',
-            'deadline.required' => 'Tenggat wajib diisi.',
-            'deadline.date' => 'Tenggat tidak valid.',
-            'deadline.after_or_equal' => 'Tenggat tidak boleh sebelum tanggal mulai tugas.',
+            'start_date.required' => 'Tanggal mulai wajib diisi.',
+            'start_date.date' => 'Tanggal mulai tidak valid.',
+            'start_date.before_or_equal' => 'Tanggal mulai tidak boleh melewati hari ini.',
+            'end_date.required' => 'Tanggal selesai wajib diisi.',
+            'end_date.date' => 'Tanggal selesai tidak valid.',
+            'end_date.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
         ]);
-
-        // Tenggat baru (bila diubah) tidak boleh di masa lalu.
-        $oldDeadlineDate = optional($task->deadline)->toDateString();
-        if ($data['deadline'] !== $oldDeadlineDate && \Carbon\Carbon::parse($data['deadline'])->lt(\Carbon\Carbon::today())) {
-            return back()->withInput()->withErrors(['deadline' => 'Tenggat tidak boleh sebelum hari ini.']);
-        }
 
         // Peserta yang boleh dikelola viewer (mentor: hanya divisinya).
         $allowedIds = User::peserta()->inScope($viewer)->pluck('users.id')->map(function ($id) { return (int) $id; })->all();
@@ -580,17 +618,17 @@ class WorkTaskController extends Controller
         $toAdd = array_values(array_diff($selected, $currentAll));
         $toRemove = array_values(array_diff($currentManaged, $selected));
 
+        $newStart = \Carbon\Carbon::parse($data['start_date'])->toDateString();
+        $newEnd = \Carbon\Carbon::parse($data['end_date'])->toDateString();
         $update = [
             'title' => trim($data['title']),
             'description' => trim($data['description']),
-            'deadline' => $data['deadline'],
-            // Tanggal selesai selalu mengikuti tenggat; tanggal mulai tetap (sejak tugas dibuat).
-            'end_date' => $data['deadline'],
+            'start_date' => $newStart,
+            'end_date' => $newEnd,
+            // Tanggal selesai setelah hari ini menjadi tenggat; selain itu tanpa tenggat.
+            'deadline' => WorkTask::deadlineFromEnd($newEnd),
             'require_attachment' => (bool) $data['require_attachment'],
         ];
-        if (! $task->start_date) {
-            $update['start_date'] = $task->workedDate()->toDateString();
-        }
 
         // Catatan perubahan untuk popup Riwayat (dihitung sebelum data diubah).
         $fmtDate = function ($value) {
@@ -603,10 +641,13 @@ class WorkTaskController extends Controller
         if (trim((string) $task->description) !== $update['description']) {
             $changes[] = \App\Support\TaskHistory::change('Deskripsi', $task->description, $update['description']);
         }
-        $oldDeadline = optional($task->deadline)->toDateString();
-        $newDeadline = \Carbon\Carbon::parse($update['deadline'])->toDateString();
-        if ($oldDeadline !== $newDeadline) {
-            $changes[] = \App\Support\TaskHistory::change('Tanggal selesai (tenggat)', $fmtDate($oldDeadline), $fmtDate($newDeadline));
+        $oldStart = $task->workedDate()->toDateString();
+        if ($oldStart !== $newStart) {
+            $changes[] = \App\Support\TaskHistory::change('Tanggal mulai', $fmtDate($oldStart), $fmtDate($newStart));
+        }
+        $oldEnd = optional($task->endDate())->toDateString();
+        if ($oldEnd !== $newEnd) {
+            $changes[] = \App\Support\TaskHistory::change('Tanggal selesai', $oldEnd ? $fmtDate($oldEnd) : 'Tanpa tanggal selesai', $fmtDate($newEnd));
         }
         if ((bool) $task->require_attachment !== $update['require_attachment']) {
             $changes[] = \App\Support\TaskHistory::change('Bukti pengerjaan', $task->require_attachment ? 'Wajib melampirkan' : 'Opsional', $update['require_attachment'] ? 'Wajib melampirkan' : 'Opsional');
@@ -658,11 +699,12 @@ class WorkTaskController extends Controller
     /** Mentor/admin mengedit tugas yang dicatat peserta: judul, deskripsi, dan rentang tanggal. */
     private function updateSelfTask(Request $request, WorkTask $task, User $viewer)
     {
+        $allowFutureEnd = ! $task->isDaily(); // tugas proyek: tanggal selesai boleh setelah hari ini (menjadi tenggat)
         $rules = [
             'title' => 'required|string|max:150',
             'description' => 'required|string|max:5000',
             'start_date' => 'required|date|before_or_equal:today',
-            'end_date' => 'required|date|after_or_equal:start_date|before_or_equal:today',
+            'end_date' => 'required|date|after_or_equal:start_date' . ($allowFutureEnd ? '' : '|before_or_equal:today'),
         ];
         // Tugas dengan turunan: mentor/admin juga mengatur daftar peserta.
         if ($task->has_children) {
@@ -689,6 +731,9 @@ class WorkTaskController extends Controller
             'start_date' => \Carbon\Carbon::parse($data['start_date'])->toDateString(),
             'end_date' => \Carbon\Carbon::parse($data['end_date'])->toDateString(),
         ];
+        if ($allowFutureEnd) {
+            $update['deadline'] = WorkTask::deadlineFromEnd($update['end_date']);
+        }
 
         // Catatan perubahan untuk popup Riwayat (dihitung sebelum data diubah).
         $changes = [];

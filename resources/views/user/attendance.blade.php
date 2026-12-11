@@ -274,17 +274,14 @@
                     timeoutForm.submit();
                 }
 
-                if (window.swal) {
-                    swal({
-                        title: 'Pulang lebih awal?',
-                        text: message,
-                        icon: 'warning',
-                        buttons: ['Batal', 'Ya, absen pulang'],
-                        dangerMode: true
-                    }).then(function(ok) { if (ok) submitNow(); });
-                } else if (window.confirm(message + '\n\nLanjutkan?')) {
-                    submitNow();
-                }
+                CSDialog.confirm({
+                    level: 'warning',
+                    title: 'Pulang lebih awal?',
+                    message: message,
+                    confirmText: 'Ya, absen pulang',
+                    cancelText: 'Batal',
+                    danger: true
+                }).then(function(ok) { if (ok) submitNow(); });
             });
         }
     })();

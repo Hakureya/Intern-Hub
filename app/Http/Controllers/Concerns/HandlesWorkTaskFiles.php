@@ -127,6 +127,69 @@ trait HandlesWorkTaskFiles
         return $pairs;
     }
 
+    /** Aturan & pesan validasi lampiran pada form buat tugas (referensi, hasil pengerjaan, wajib bukti) - sama untuk peserta dan mentor/admin. */
+    protected function attachFormRules(): array
+    {
+        $mimes = 'jpg,jpeg,png,webp,gif,pdf,doc,docx,xls,xlsx,ppt,pptx,zip';
+
+        return [
+            'require_attachment' => 'required|in:0,1',
+            'reference_files' => 'nullable|array|max:10',
+            'reference_files.*' => 'file|max:10240|mimes:' . $mimes,
+            'reference_links' => 'nullable|array|max:10',
+            'reference_links.*' => 'nullable|url|max:500',
+            'reference_link_labels' => 'nullable|array',
+            'reference_link_labels.*' => 'nullable|string|max:120',
+            'files' => 'nullable|array|max:10',
+            'files.*' => 'file|max:10240|mimes:' . $mimes,
+            'link_urls' => 'nullable|array|max:10',
+            'link_urls.*' => 'nullable|url|max:500',
+            'link_labels' => 'nullable|array',
+            'link_labels.*' => 'nullable|string|max:120',
+        ];
+    }
+
+    protected function attachFormMessages(): array
+    {
+        return [
+            'require_attachment.required' => 'Pilih apakah bukti pengerjaan wajib dilampirkan.',
+            'reference_files.max' => 'Maksimal 10 file referensi.',
+            'reference_files.*.max' => 'Ukuran tiap file maksimal 10 MB.',
+            'reference_files.*.mimes' => 'Format file harus pdf, doc, xls, ppt, jpg, png, atau zip.',
+            'reference_files.*.uploaded' => 'File gagal diunggah. Pastikan ukuran tidak melebihi batas server.',
+            'reference_links.max' => 'Maksimal 10 tautan referensi.',
+            'reference_links.*.url' => 'Tautan referensi harus diawali http:// atau https://.',
+            'files.max' => 'Maksimal 10 file hasil pengerjaan.',
+            'files.*.max' => 'Ukuran tiap file maksimal 10 MB.',
+            'files.*.mimes' => 'Format file harus jpg, png, pdf, doc, xls, ppt, atau zip.',
+            'files.*.uploaded' => 'File gagal diunggah. Pastikan ukuran tidak melebihi batas server.',
+            'link_urls.max' => 'Maksimal 10 tautan.',
+            'link_urls.*.url' => 'Tautan harus diawali http:// atau https://.',
+        ];
+    }
+
+    /** Lampiran hasil pengerjaan untuk banyak penerima sekaligus (file disimpan sekali, dibagi ke setiap penerima). */
+    protected function addAttachmentsToMany($assignees, array $files, array $links): int
+    {
+        $items = [];
+        foreach ($files as $file) {
+            if ($file instanceof UploadedFile) {
+                $stored = $this->storeWorkFile($file, 'proof', 'proof-' . auth()->id());
+                $items[] = ['type' => 'file', 'name' => $stored['name'], 'path' => $stored['path'], 'url' => null];
+            }
+        }
+        foreach ($links as $l) {
+            $items[] = ['type' => 'link', 'name' => $l['label'] ?: (parse_url($l['url'], PHP_URL_HOST) ?: $l['url']), 'path' => null, 'url' => $l['url']];
+        }
+        foreach ($assignees as $a) {
+            foreach ($items as $item) {
+                WorkTaskAttachment::create($item + ['work_task_assignee_id' => $a->id, 'uploaded_by' => auth()->id()]);
+            }
+        }
+
+        return count($items);
+    }
+
     /** Simpan file referensi ke disk; mengembalikan [['name' => ..., 'path' => ...], ...]. */
     protected function storeReferenceFiles(array $files): array
     {

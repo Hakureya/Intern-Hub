@@ -1,7 +1,7 @@
 @extends('layouts.viewer')
 
 @section('css')
-    <link href="{{ URL::asset('css/work-log.css') }}?v=19" rel="stylesheet" type="text/css" />
+    <link href="{{ URL::asset('css/work-log.css') }}?v=31" rel="stylesheet" type="text/css" />
 @endsection
 
 @section('content')
@@ -33,9 +33,10 @@
             </div>
             <input type="hidden" name="status" value="{{ $status }}">
             <input type="hidden" name="type" value="{{ $type }}">
+            @if ($type === 'daily') <input type="hidden" name="kind" value="{{ $kind }}"> @endif
             <div class="wl-f" style="flex: 0 0 auto; display: flex; gap: 8px;">
                 <button type="submit" class="wl-btn wl-btn--primary">Cari</button>
-                <a href="{{ route('viewer.work-logs.index', ['type' => $type]) }}" class="wl-btn">Reset</a>
+                <a href="{{ route('viewer.work-logs.index', ['type' => $type] + ($type === 'daily' ? ['kind' => $kind] : [])) }}" class="wl-btn">Reset</a>
             </div>
         </form>
 
@@ -47,8 +48,12 @@
                 <i class="mdi mdi-calendar-check-outline"></i> Tugas Harian <small>{{ $typeCounts['daily'] }}</small></a>
         </div>
 
+        @if ($type === 'daily')
+            @include('includes.work-kind-tabs', ['route' => 'viewer.work-logs.index', 'tq' => $tq, 'kind' => $kind, 'kindCounts' => $kindCounts])
+        @endif
+
         <div class="wl-stats">
-            <?php $sq = $tq + ['type' => $type]; ?>
+            <?php $sq = $tq + ['type' => $type] + ($type === 'daily' ? ['kind' => $kind] : []); ?>
             <a class="wl-stat {{ $status === '' ? 'is-active' : '' }}" href="{{ route('viewer.work-logs.index', $sq) }}">
                 <b>{{ $stats['semua'] }}</b><span>Semua tugas</span></a>
             <a class="wl-stat {{ $status === 'sudah' ? 'is-active' : '' }}" href="{{ route('viewer.work-logs.index', $sq + ['status' => 'sudah']) }}">
@@ -115,5 +120,5 @@
 @endsection
 
 @section('script')
-    <script src="{{ URL::asset('js/work-log.js') }}?v=12"></script>
+    <script src="{{ URL::asset('js/work-log.js') }}?v=21"></script>
 @endsection

@@ -48,3 +48,26 @@
     .csd-backdrop, .csd-box, .csd-ring, .csd-mark, .csd-out .csd-box { animation: none; }
     .csd-ring, .csd-mark { stroke-dashoffset: 0; }
 }
+
+/* Input (CSDialog.prompt) */
+.csd-input { width: 100%; margin-top: 16px; padding: 11px 14px; border: 1px solid #d9e7ef; border-radius: 12px; font: 500 14.5px inherit; font-family: inherit; color: #0f2a43; text-align: left; outline: none; transition: border-color .2s, box-shadow .2s; }
+.csd-input:focus { border-color: var(--csd-c); box-shadow: 0 0 0 3px rgba(27, 106, 168, .18); }
+
+/* Toast (CSDialog.toast) */
+.csd-toasts { position: fixed; top: 18px; right: 18px; z-index: 99998; display: flex; flex-direction: column; gap: 10px; width: min(360px, calc(100vw - 36px)); pointer-events: none;
+    font-family: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+.csd-toast { --csd-c: #1b6aa8; --csd-soft: #e4f2fa; position: relative; overflow: hidden; pointer-events: auto; display: flex; align-items: center; gap: 12px;
+    padding: 12px 36px 14px 12px; background: #fff; border: 1px solid #e4edf3; border-left: 4px solid var(--csd-c); border-radius: 14px;
+    box-shadow: 0 16px 40px -12px rgba(15, 42, 67, .35); animation: csd-toast-in .32s cubic-bezier(.2, .9, .3, 1.2) both; }
+.csd-toast.csd-toast-out { animation: csd-toast-out .22s ease both; }
+.csd-toast-icon { flex: none; width: 38px; height: 38px; border-radius: 50%; background: var(--csd-soft); display: flex; align-items: center; justify-content: center; }
+.csd-toast-icon svg { width: 24px; height: 24px; fill: none; stroke: var(--csd-c); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.csd-toast-body { display: flex; flex-direction: column; min-width: 0; }
+.csd-toast-body b { font: 800 14px 'Manrope', 'DM Sans', system-ui, sans-serif; color: #0f2a43; letter-spacing: -.01em; }
+.csd-toast-body span { font-size: 13px; line-height: 1.45; color: #5b6f86; word-break: break-word; }
+.csd-toast-x { position: absolute; top: 6px; right: 8px; border: 0; background: transparent; color: #8aa0b3; font-size: 20px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 8px; }
+.csd-toast-x:hover { background: #f1f7fb; color: #0f2a43; }
+@keyframes csd-toast-in { from { opacity: 0; transform: translateX(24px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes csd-toast-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(24px); } }
+@media (max-width: 520px) { .csd-toasts { top: auto; bottom: 16px; right: 50%; transform: translateX(50%); } }
+@media (prefers-reduced-motion: reduce) { .csd-toast, .csd-toast.csd-toast-out { animation: none; } }

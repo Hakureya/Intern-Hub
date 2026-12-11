@@ -24,6 +24,7 @@ class ViewerWorkTaskController extends Controller
         $status = (string) $request->input('status', '');
         $status = in_array($status, ['belum', 'menunggu', 'sudah', 'batal'], true) ? $status : '';
         $type = WorkTask::typeParam($request->input('type'));
+        $kind = WorkTask::kindFilterParam($request->input('kind'));
 
         $participants = User::peserta()->inScope($viewer)->with('division')->orderByName()->get();
         $userId = (int) $request->input('user_id');
@@ -36,6 +37,9 @@ class ViewerWorkTaskController extends Controller
             ->visibleTo($viewer)
             ->inMonth($month)
             ->where('work_tasks.type', $type)
+            ->when($type === WorkTask::TYPE_DAILY, function ($q) use ($kind) {
+                $q->ofKind($kind); // tab: pencatatan tugas harian / tugas harian lanjutan
+            })
             ->when($search !== '', function ($q) use ($search) {
                 $q->search($search);
             })
@@ -69,6 +73,12 @@ class ViewerWorkTaskController extends Controller
             WorkTask::TYPE_DAILY => WorkTask::visibleTo($viewer)->inMonth($month)->where('work_tasks.type', WorkTask::TYPE_DAILY)->count(),
         ];
 
+        $kindCounts = [
+            WorkTask::KIND_ALL => WorkTask::visibleTo($viewer)->inMonth($month)->where('work_tasks.type', WorkTask::TYPE_DAILY)->count(),
+            WorkTask::KIND_RECORD => WorkTask::visibleTo($viewer)->inMonth($month)->where('work_tasks.type', WorkTask::TYPE_DAILY)->ofKind(WorkTask::KIND_RECORD)->count(),
+            WorkTask::KIND_CHILDREN => WorkTask::visibleTo($viewer)->inMonth($month)->where('work_tasks.type', WorkTask::TYPE_DAILY)->ofKind(WorkTask::KIND_CHILDREN)->count(),
+        ];
+
         $stats = [
             'semua' => $rows->count(),
             'sudah' => $rows->filter(function ($r) { return $r['counts']['sudah'] > 0; })->count(),
@@ -92,6 +102,8 @@ class ViewerWorkTaskController extends Controller
             'search' => $search,
             'status' => $status,
             'type' => $type,
+            'kind' => $kind,
+            'kindCounts' => $kindCounts,
             'typeCounts' => $typeCounts,
             'stats' => $stats,
             'userId' => $userId,

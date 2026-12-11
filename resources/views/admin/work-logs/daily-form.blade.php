@@ -1,11 +1,12 @@
 @extends('layouts.master')
 
 @php($isEdit = !is_null($task))
-@php($children = $isEdit ? (bool) $task->has_children : (string) old('has_children', '0') === '1')
+@php($kind = $kind ?? 'record')
+@php($children = $isEdit ? (bool) $task->has_children : (string) old('has_children', $kind === 'children' ? '1' : '0') === '1')
 @php($title = $isEdit ? 'Edit tugas harian' : 'Tambah tugas harian')
 
 @section('css')
-    <link href="{{ URL::asset('css/work-log.css') }}?v=19" rel="stylesheet" type="text/css" />
+    <link href="{{ URL::asset('css/work-log.css') }}?v=31" rel="stylesheet" type="text/css" />
 @endsection
 
 @section('breadcrumb')
@@ -24,19 +25,23 @@
         <div class="wl-head">
             <div>
                 <h2 class="wl-title">{{ $title }}</h2>
-                <p class="wl-sub">Isian sama seperti peserta. Matikan "Tugas dengan turunan" untuk mencatat pekerjaan atas nama peserta (langsung selesai).</p>
+                <p class="wl-sub">Isian sama seperti peserta. Pilih tab "Pencatatan tugas harian" untuk mencatat pekerjaan atas nama peserta (langsung selesai), atau "Tugas harian lanjutan" untuk pekerjaan yang dikerjakan beberapa hari.</p>
             </div>
         </div>
 
-        <form method="POST" data-wl-picker action="{{ $isEdit ? route('work-logs.update', $task) : route('work-logs.store') }}">
+        <form method="POST" enctype="multipart/form-data" data-wl-picker action="{{ $isEdit ? route('work-logs.update', $task) : route('work-logs.store') }}">
             @csrf
             @if ($isEdit) @method('PUT') @endif
             <input type="hidden" name="type" value="daily">
 
             <div class="wl-card">
                 @include('includes.work-daily-fields', [
-                    'task' => $task, 'isEdit' => $isEdit, 'categoryGroups' => $categoryGroups, 'categoryRequired' => true, 'startLimit' => null,
+                    'task' => $task, 'isEdit' => $isEdit, 'categoryGroups' => $categoryGroups, 'categoryRequired' => true, 'startLimit' => null, 'kind' => $kind,
                 ])
+
+                <hr class="wl-divider">
+                {{-- Lampiran referensi, lampiran hasil pengerjaan, dan wajib bukti (pencatatan maupun lanjutan; sama dengan form peserta). --}}
+                @include('includes.work-attach-fields', ['isEdit' => $isEdit, 'requireDefault' => $isEdit ? ($task->require_attachment ? '1' : '0') : '0'])
 
                 {{-- Peserta: kartu. Pencatatan = pilih satu; dengan turunan = boleh banyak. --}}
                 <hr class="wl-divider">
@@ -77,22 +82,6 @@
                     @error('participants') <div class="wl-error">{{ $message }}</div> @enderror
                     @error('participants.*') <div class="wl-error">{{ $message }}</div> @enderror
                 @endif
-
-                {{-- Dengan turunan: bukti --}}
-                @if (! $isEdit || $children)
-                    <div data-children-only @if (! $children) hidden @endif>
-                        <hr class="wl-divider">
-                        <div class="wl-field">
-                            <label class="wl-label">Peserta wajib melampirkan bukti saat mengajukan selesai? <span class="req">*</span></label>
-                            @php($req = (string) old('require_attachment', optional($task)->require_attachment ? '1' : '0'))
-                            <div class="wl-radio-group">
-                                <label class="wl-radio"><input type="radio" name="require_attachment" value="1" {{ $req === '1' ? 'checked' : '' }}> Wajib ada lampiran</label>
-                                <label class="wl-radio"><input type="radio" name="require_attachment" value="0" {{ $req === '0' ? 'checked' : '' }}> Lampiran opsional</label>
-                            </div>
-                            @error('require_attachment') <div class="wl-error">{{ $message }}</div> @enderror
-                        </div>
-                    </div>
-                @endif
             </div>
 
             <div style="display: flex; gap: 10px; justify-content: flex-end;">
@@ -105,5 +94,5 @@
 @endsection
 
 @section('script')
-    <script src="{{ URL::asset('js/work-log.js') }}?v=13"></script>
+    <script src="{{ URL::asset('js/work-log.js') }}?v=21"></script>
 @endsection

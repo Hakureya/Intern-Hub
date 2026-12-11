@@ -53,6 +53,10 @@
                 <div class="card-body">
                     <form method="GET" class="form-inline mb-3">
                         <div class="d-flex flex-wrap mr-3 mb-2" style="gap:8px;">
+                            <a href="{{ route('absence-requests.index', ['type' => 'all', 'month' => $selectedMonth]) }}"
+                                class="btn btn-sm {{ ($selectedType ?? 'izin_sakit') === 'all' ? 'btn-primary' : 'btn-light' }}">
+                                Semua
+                            </a>
                             <a href="{{ route('absence-requests.index', ['type' => 'izin_sakit', 'month' => $selectedMonth]) }}"
                                 class="btn btn-sm {{ ($selectedType ?? 'izin_sakit') === 'izin_sakit' ? 'btn-primary' : 'btn-light' }}">
                                 Izin &amp; Sakit

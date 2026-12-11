@@ -16,6 +16,8 @@ Auth::routes(['register' => true, 'reset' => false]);
 
 Route::group(['middleware' => ['auth', 'Role'], 'roles' => ['admin']], function () {
     Route::get('/users/export-detail', '\App\Http\Controllers\UserController@exportDetail')->name('users.export.detail');
+    Route::get('/users/{name}/edit', '\App\Http\Controllers\UserController@edit')->name('users.edit'); //admin ubah info peserta
+    Route::patch('/users/{name}', '\App\Http\Controllers\UserController@update')->name('users.update');
     Route::resource('/schedule', '\App\Http\Controllers\ScheduleController'); //admin jadwal (keep dulu)
 
     Route::delete('/final-report/{finalReport}', '\App\Http\Controllers\FinalReportController@destroy')->name('final-report.destroy'); //admin hapus laporan akhir
@@ -66,6 +68,7 @@ Route::group(['middleware' => ['auth', 'Role'], 'roles' => ['admin', 'mentor']],
     Route::patch('/admin/profile', [\App\Http\Controllers\AdminProfileController::class, 'update'])->name('admin.profile.update');
 
     Route::resource('/users', '\App\Http\Controllers\UserController')->only(['index', 'show']); //peserta magang
+    Route::post('/users/export-word', '\App\Http\Controllers\UserController@exportWord')->name('users.export.word'); //ekspor daftar peserta ke Word
     Route::get('/sheet-report', '\App\Http\Controllers\SheetReportController@sheetReport')->name('sheet-report'); //laporan presensi
     Route::get('/attendance', '\App\Http\Controllers\AttendanceController@index')->name('attendance'); //log pengelolaan
 
@@ -84,6 +87,7 @@ Route::group(['middleware' => ['auth', 'Role'], 'roles' => ['admin', 'mentor']],
     // log pekerjaan (mentor hanya divisinya)
     Route::get('/work-logs', [\App\Http\Controllers\WorkTaskController::class, 'index'])->name('work-logs.index');
     Route::get('/work-logs/create', [\App\Http\Controllers\WorkTaskController::class, 'create'])->name('work-logs.create');
+    Route::get('/work-logs/export', [\App\Http\Controllers\WorkLogExportController::class, 'export'])->name('work-logs.export'); //export dokumen (admin & mentor)
     Route::post('/work-logs', [\App\Http\Controllers\WorkTaskController::class, 'store'])->name('work-logs.store');
     Route::get('/work-logs/{task}', [\App\Http\Controllers\WorkTaskController::class, 'show'])->where('task', '[0-9]+')->name('work-logs.show');
     Route::get('/work-logs/{task}/edit', [\App\Http\Controllers\WorkTaskController::class, 'edit'])->where('task', '[0-9]+')->name('work-logs.edit');

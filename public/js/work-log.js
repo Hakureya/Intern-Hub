@@ -86,6 +86,9 @@
         if (input.matches && input.matches('[data-wl-date-start]')) {
             syncDateRange(input.closest('form') || document);
         }
+        if (input.matches && input.matches('[data-wl-date-end]')) {
+            syncEndNote(input.closest('form') || document, input);
+        }
         if (input.matches && input.matches('.wl-pcard input, .pc-pick input')) {
             input.closest('.wl-pcard, .pc-pick').classList.toggle('is-selected', input.checked);
             // mode pilih satu: kartu lain dilepas
@@ -288,6 +291,21 @@
         if (start.value) {
             end.min = start.value;
             if (end.value && end.value < start.value) { end.value = start.value; }
+        }
+        syncEndNote(scope, end);
+    }
+
+    // Tanggal selesai setelah hari ini menjadi tenggat: tampilkan catatan dan sesuaikan label tombol kirim pada form proyek.
+    function syncEndNote(scope, end) {
+        var note = scope.querySelector('[data-wl-end-note]');
+        var future = false;
+        if (note && end && end.value) {
+            future = end.value > (note.getAttribute('data-today') || '');
+            note.hidden = !future;
+        }
+        var btn = scope.querySelector('[data-project-submit]');
+        if (btn && note) {
+            btn.textContent = btn.getAttribute(future ? 'data-label-future' : 'data-label-past') || btn.textContent;
         }
     }
 

@@ -359,3 +359,24 @@
 @keyframes wl-batik-spin { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .wl-head--batik::before { animation: none; } }
 @media (max-width: 640px) { .wl-head--batik { padding: 22px 18px; } .wl-head--batik::before { width: 220%; } }
+
+/* Tab bentuk tugas harian: pencatatan tugas harian / tugas harian lanjutan (daftar dan form) */
+.wl-kindtabs { display: flex; gap: 8px; flex-wrap: wrap; margin: -4px 0 14px; }
+.wl-kindtab { display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border: 1px solid var(--cs-line, #d9e7ef); border-radius: 999px;
+    background: #fff; font: inherit; font-weight: 700; font-size: 13px; color: var(--cs-muted, #6d808e); text-decoration: none; cursor: pointer; line-height: 1.3; }
+.wl-kindtab:hover { color: var(--cs-primary, #1b6aa8); border-color: var(--cs-primary, #1b6aa8); text-decoration: none; }
+.wl-kindtab.is-active { background: var(--cs-primary, #1b6aa8); border-color: var(--cs-primary, #1b6aa8); color: #fff; }
+.wl-kindtab small { background: var(--cs-primary-soft, #e4f2fa); color: var(--cs-primary, #1b6aa8); border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 800; }
+.wl-kindtab.is-active small { background: rgba(255, 255, 255, .22); color: #fff; }
+.wl-kindtabs--form { margin: 0 0 14px; }
+.wl-kindtabs--form + .wl-hint { margin: -6px 0 14px; }
+
+/* Isian tugas harian: urutan kolom mengikuti tab (judul, deskripsi, kategori pada kedua tab) */
+.wl-daily-fields { display: flex; flex-direction: column; }
+.wl-daily-fields > .wl-field-title { order: 1; }
+.wl-daily-fields > .wl-field-description { order: 2; }
+.wl-daily-fields > .wl-field-category { order: 3; }
+.wl-daily-fields > .wl-qty-block { order: 4; }
+.wl-daily-fields > .wl-date-block { order: 5; }
+.wl-daily-fields > .wl-deadline-block { order: 6; }
+.wl-end-note { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--cs-primary, #1b6aa8); }

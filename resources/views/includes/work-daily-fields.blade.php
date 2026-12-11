@@ -1,43 +1,48 @@
 {{--
-    Isian tugas harian (dipakai form peserta dan form mentor).
-    Dasar: judul, kategori, deskripsi, satuan, tenggat (opsional).
-    Tombol "Tugas dengan turunan":
-      - AKTIF  : tanpa tanggal mulai/selesai/Total selesai; tanggal pengerjaan + Total selesai diisi per turunan di halaman detail.
-      - MATI   : pencatatan biasa dengan tanggal mulai, tanggal selesai, dan Total selesai.
-    Param: $task (nullable), $isEdit, $categoryGroups (grup => daftar nama), $categoryRequired (bool), $startLimit (Carbon|null).
-    Blok khusus mode memakai atribut data-children-only / data-record-only (bisa dipakai juga di luar partial ini).
+    Isian tugas harian (dipakai form peserta dan form mentor). Bentuk tugas dipilih lewat tab:
+      - Pencatatan tugas harian (tanpa turunan): judul, deskripsi, kategori aktivitas, total selesai, jenis satuan, tanggal mulai, tanggal selesai.
+        Tidak ada tenggat.
+      - Tugas harian lanjutan (dengan turunan): judul, kategori, deskripsi, target (opsional), jenis satuan, tenggat (opsional).
+        Tanggal pengerjaan + Total selesai diisi per turunan di halaman detail.
+    Param: $task (nullable), $isEdit, $categoryGroups (grup => daftar nama), $categoryRequired (bool), $startLimit (Carbon|null), $kind (record|children, tab awal saat membuat).
+    Blok khusus tab memakai atribut data-children-only / data-record-only (bisa dipakai juga di luar partial ini).
 --}}
 <?php
-    $childrenOn = $isEdit ? (bool) $task->has_children : (string) old('has_children', '0') === '1';
+    $kind = $kind ?? 'record';
+    $childrenOn = $isEdit ? (bool) $task->has_children : (string) old('has_children', $kind === 'children' ? '1' : '0') === '1';
     $startLimit = $startLimit ?? null;
     $defaultStart = $isEdit && ! $childrenOn ? $task->workedDate()->toDateString() : now()->toDateString();
     $defaultEnd = $isEdit && ! $childrenOn ? optional($task->endDate() ?: $task->workedDate())->toDateString() : now()->toDateString();
 ?>
 
-{{-- Tombol tugas dengan turunan --}}
+{{-- Tab bentuk tugas harian --}}
 @if ($isEdit)
     <div class="wl-note wl-note--blue" style="margin-bottom: 14px;">
-        <b>{{ $childrenOn ? 'Tugas dengan turunan' : 'Tugas pencatatan' }}</b> &mdash; jenis tugas tidak dapat diubah setelah dibuat.
+        <b>{{ $childrenOn ? 'Tugas harian lanjutan' : 'Pencatatan tugas harian' }}</b> &mdash; jenis tugas tidak dapat diubah setelah dibuat.
     </div>
 @else
     <input type="hidden" name="has_children" value="{{ $childrenOn ? '1' : '0' }}">
-    <button type="button" class="wl-toggle {{ $childrenOn ? 'is-on' : '' }}" data-children-toggle aria-pressed="{{ $childrenOn ? 'true' : 'false' }}">
-        <span class="wl-toggle-box"><i class="mdi mdi-check"></i></span>
-        <span>
-            <b>Tugas dengan turunan</b>
-            <small>Aktifkan bila pekerjaan yang sama dikerjakan beberapa hari. Tanggal pengerjaan dan Total selesai diisi per hari di halaman detail.</small>
-        </span>
-    </button>
+    <div class="wl-kindtabs wl-kindtabs--form" role="tablist" aria-label="Bentuk tugas harian">
+        <button type="button" role="tab" class="wl-kindtab {{ $childrenOn ? '' : 'is-active' }}" data-kind-tab="record" aria-selected="{{ $childrenOn ? 'false' : 'true' }}">
+            <i class="mdi mdi-pencil-box-outline"></i> Pencatatan tugas harian</button>
+        <button type="button" role="tab" class="wl-kindtab {{ $childrenOn ? 'is-active' : '' }}" data-kind-tab="children" aria-selected="{{ $childrenOn ? 'true' : 'false' }}">
+            <i class="mdi mdi-calendar-multiple-check"></i> Tugas harian lanjutan</button>
+    </div>
+    <div class="wl-hint">
+        <span data-record-only @if ($childrenOn) hidden @endif>Catat pekerjaan harian yang sudah dikerjakan: satu tugas dengan tanggal mulai, tanggal selesai, dan total selesai.</span>
+        <span data-children-only @if (! $childrenOn) hidden @endif>Untuk pekerjaan yang sama yang dikerjakan beberapa hari. Tanggal pengerjaan dan Total selesai diisi per hari (turunan) di halaman detail.</span>
+    </div>
 @endif
 
-<div class="wl-field">
+<div class="wl-daily-fields" data-daily-fields data-kind="{{ $childrenOn ? 'children' : 'record' }}">
+<div class="wl-field wl-field-title">
     <label class="wl-label" for="title">Judul tugas <span class="req">*</span></label>
     <input type="text" id="title" name="title" class="wl-input" maxlength="150" required
         value="{{ old('title', optional($task)->title) }}" placeholder="Contoh: Mengemas bantex ke dalam boks arsip">
     @error('title') <div class="wl-error">{{ $message }}</div> @enderror
 </div>
 
-<div class="wl-field">
+<div class="wl-field wl-field-category">
     <label class="wl-label" for="category">Kategori aktivitas @if ($categoryRequired) <span class="req">*</span> @else <small>(opsional)</small> @endif</label>
     <select id="category" name="category" class="wl-select" @if ($categoryRequired) required @endif>
         <option value="">- Pilih kategori -</option>
@@ -52,7 +57,7 @@
     @error('category') <div class="wl-error">{{ $message }}</div> @enderror
 </div>
 
-<div class="wl-field">
+<div class="wl-field wl-field-description">
     <label class="wl-label" for="description">Deskripsi / rincian pekerjaan <span class="req">*</span></label>
     <textarea id="description" name="description" class="wl-textarea" maxlength="5000" required
         placeholder="Apa yang dikerjakan, sumber datanya, atau hasil penyusunannya.">{{ old('description', optional($task)->description) }}</textarea>
@@ -64,7 +69,7 @@
     .wl-qty-row .wl-unit-right { grid-column: 2; }
     @media (max-width: 900px) { .wl-qty-row .wl-unit-right { grid-column: auto; } }
 </style>
-<div class="wl-form-grid wl-qty-row">
+<div class="wl-form-grid wl-qty-row wl-qty-block">
     @if (! $isEdit || ! $childrenOn)
         <div class="wl-field" data-record-only @if ($childrenOn) hidden @endif>
             <label class="wl-label" for="quantity">Total selesai <small>(disarankan)</small></label>
@@ -93,7 +98,7 @@
 
 {{-- Pencatatan: tanggal mulai, tanggal selesai --}}
 @if (! $isEdit || ! $childrenOn)
-    <div data-record-only @if ($childrenOn) hidden @endif>
+    <div class="wl-date-block" data-record-only @if ($childrenOn) hidden @endif>
         <div class="wl-form-grid">
             <div class="wl-field">
                 <label class="wl-label" for="start_date">Tanggal mulai <span class="req">*</span></label>
@@ -117,7 +122,7 @@
 
 {{-- Dengan turunan: target total opsional; tanggal & jumlah diisi di turunan --}}
 @if (! $isEdit || $childrenOn)
-    <div data-children-only @if (! $childrenOn) hidden @endif>
+    <div class="wl-date-block" data-children-only @if (! $childrenOn) hidden @endif>
         <div class="wl-hint" style="margin: -4px 0 12px;">Target total bersifat opsional. Bila diisi, bar progres tampil di daftar dan detail tugas. Tanpa target, hanya Total selesai yang ditampilkan.</div>
         @unless ($isEdit)
             <div class="wl-note wl-note--blue" style="margin-bottom: 12px;">Setelah tugas dibuat, tambahkan turunan (tanggal pengerjaan + Total selesai) dari halaman detail. Bisa ditambah lagi untuk hari berikutnya.</div>
@@ -125,33 +130,44 @@
     </div>
 @endif
 
-{{-- Tenggat: paling bawah --}}
-<div class="wl-field">
-    <label class="wl-label" for="deadline">Tenggat <small>(opsional)</small></label>
-    <input type="date" id="deadline" name="deadline" class="wl-input"
-        min="{{ $isEdit ? $task->workedDate()->toDateString() : now()->toDateString() }}"
-        value="{{ old('deadline', optional(optional($task)->deadline)->toDateString()) }}">
-    @error('deadline') <div class="wl-error">{{ $message }}</div> @enderror
-</div>
+{{-- Tenggat: hanya tugas harian lanjutan (pencatatan tugas harian tidak punya tenggat) --}}
+@if (! $isEdit || $childrenOn)
+    <div class="wl-field wl-deadline-block" data-children-only @if (! $childrenOn) hidden @endif>
+        <label class="wl-label" for="deadline">Tenggat <small>(opsional)</small></label>
+        <input type="date" id="deadline" name="deadline" class="wl-input"
+            min="{{ $isEdit ? $task->workedDate()->toDateString() : now()->toDateString() }}"
+            value="{{ old('deadline', optional(optional($task)->deadline)->toDateString()) }}"
+            @if (! $childrenOn) disabled @endif>
+        @error('deadline') <div class="wl-error">{{ $message }}</div> @enderror
+    </div>
+@endif
+</div>{{-- /wl-daily-fields --}}
 
 @unless ($isEdit)
 <script>
     document.addEventListener('DOMContentLoaded', function () {
-        var btn = document.querySelector('[data-children-toggle]');
+        var tabs = document.querySelectorAll('[data-kind-tab]');
         var input = document.querySelector('input[name="has_children"]');
-        if (!btn || !input) { return; }
+        var fields = document.querySelector('[data-daily-fields]');
+        if (!tabs.length || !input) { return; }
         function show(el, on) {
             el.hidden = !on;
             el.querySelectorAll('input, select, textarea').forEach(function (i) { i.disabled = !on; });
         }
         function apply(on) {
-            btn.classList.toggle('is-on', on);
-            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+            [].forEach.call(tabs, function (t) {
+                var active = (t.getAttribute('data-kind-tab') === 'children') === on;
+                t.classList.toggle('is-active', active);
+                t.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
             input.value = on ? '1' : '0';
+            if (fields) { fields.setAttribute('data-kind', on ? 'children' : 'record'); }
             document.querySelectorAll('[data-children-only]').forEach(function (el) {
                 if (el.tagName === 'SPAN') { el.hidden = !on; } else { show(el, on); }
             });
-            document.querySelectorAll('[data-record-only]').forEach(function (el) { show(el, !on); });
+            document.querySelectorAll('[data-record-only]').forEach(function (el) {
+                if (el.tagName === 'SPAN') { el.hidden = on; } else { show(el, !on); }
+            });
             document.querySelectorAll('[data-pc-pick][data-mode-pick]').forEach(function (g) {
                 g.setAttribute('data-single', on ? '0' : '1');
                 var checked = g.querySelectorAll('input:checked');
@@ -165,7 +181,9 @@
             document.querySelectorAll('[data-req-children]').forEach(function (i) { i.required = on; });
             document.querySelectorAll('[data-submit-label]').forEach(function (b) { b.textContent = on ? b.getAttribute('data-label-children') : b.getAttribute('data-label-record'); });
         }
-        btn.addEventListener('click', function () { apply(input.value !== '1'); });
+        [].forEach.call(tabs, function (t) {
+            t.addEventListener('click', function () { apply(t.getAttribute('data-kind-tab') === 'children'); });
+        });
         apply(input.value === '1');
     });
 </script>

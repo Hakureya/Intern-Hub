@@ -56,8 +56,43 @@
     left: -260px;
   }
 
-  .slimscroll-menu {
+  .left.side-menu {
+    height: calc(100vh - 70px);
+    height: calc(100dvh - 70px);
+    padding-bottom: 0;
+    box-shadow: 8px 0 24px rgba(15, 23, 42, 0.25);
+  }
+
+  .enlarged .left.side-menu {
+    box-shadow: none;
+  }
+
+  .sidebar-scroll {
     height: 100% !important;
+    overflow-y: auto !important;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  #sidebar-menu {
+    padding-bottom: 96px;
+  }
+
+  /* overlay gelap saat sidebar terbuka; ketuk untuk menutup */
+  body:not(.enlarged) #wrapper::after {
+    content: "";
+    position: fixed;
+    top: 70px;
+    right: 0;
+    bottom: 0;
+    left: 260px;
+    background: rgba(15, 23, 42, 0.45);
+    z-index: 1050;
+  }
+
+  body:not(.enlarged) {
+    overflow: hidden;
   }
 
   .footer {
@@ -131,5 +166,43 @@
 
   .card .card-body {
     padding: 16px;
+  }
+}
+
+/* Scroll sidebar native (semua ukuran layar) + scrollbar tipis */
+.sidebar-scroll {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.4);
+}
+
+#sidebar-menu {
+  padding-bottom: 40px;
+}
+
+@media (min-width: 992px) {
+  .side-menu {
+    height: calc(100vh - 70px);
+    padding-bottom: 0;
+  }
+
+  /* mode ikon: flyout submenu butuh overflow visible */
+  .enlarged .sidebar-scroll {
+    overflow: visible !important;
   }
 }

@@ -1,170 +1,11 @@
 @extends('layouts.master')
 
 @section('css')
+    <link href="{{ URL::asset('css/attendance-calendar.css') }}?v=1" rel="stylesheet" type="text/css" />
     <style>
-        .presence-wrap {
-            background: #f8fafc;
-            border: 1px solid #e7ecf2;
-            border-radius: 14px;
-            overflow: hidden;
-        }
-
-        .presence-header {
-            background: linear-gradient(90deg, #1a8ca8, #294f97);
-            color: #fff;
-            padding: 10px 20px;
-            font-weight: 700;
-            font-size: 18px;
-            line-height: 1;
-        }
-
-        .presence-body {
-            padding: 12px;
-        }
-
-        .presence-filter {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            margin-bottom: 14px;
-        }
-
-        .presence-filter-row {
-            display: flex;
-            gap: 10px;
-            flex-wrap: wrap;
-            align-items: center;
-        }
-
-        .presence-filter .form-control {
-            max-width: 200px;
-            height: 34px;
-            border-radius: 10px;
-        }
-
-        .presence-filter .btn {
-            height: 34px;
-            padding: 6px 12px;
-            font-size: 13px;
-        }
-
-        .presence-calendar {
-            border: 1px solid #dfe5ec;
-            border-radius: 10px;
-            overflow: hidden;
-            background: #fff;
-        }
-
-        .presence-grid {
-            display: grid;
-            grid-template-columns: repeat(7, minmax(0, 1fr));
-        }
-
-        .presence-day-name {
-            text-align: center;
-            padding: 10px 8px;
-            background: #cfe3ef;
-            color: #1f4f70;
-            font-weight: 700;
-            font-size: 12px;
-            border-right: 1px solid #d9e5ed;
-        }
-
-        .presence-day-name:last-child {
-            border-right: 0;
-        }
-
-        .presence-cell {
-            min-height: 92px;
-            padding: 8px 8px 6px;
-            border-right: 1px solid #eef2f6;
-            border-top: 1px solid #eef2f6;
-            background: #fff;
-        }
-
-        .presence-cell:nth-child(7n) {
-            border-right: 0;
-        }
-
-        .presence-cell.muted {
-            background: #fafbfd;
-            color: #b0b7c3;
-        }
-
-        .presence-cell.holiday {
-            background: #b7f4ec;
-        }
-
-        .presence-date {
-            text-align: right;
-            font-size: 14px;
-            font-weight: 600;
-            color: #566173;
-            margin-bottom: 8px;
-        }
-
-        .presence-chip {
-            border-radius: 999px;
-            padding: 4px 10px;
-            text-align: center;
-            font-size: 12px;
-            font-weight: 700;
-            color: #2d3748;
-            max-width: 140px;
-            margin: 0 auto;
-            white-space: pre-line;
-            line-height: 1.2;
-        }
-
-        .chip-hadir {
-            background: #a6d8b0;
-        }
-
-        .chip-dinas {
-            background: #b8d8f0;
-        }
-
-        .chip-cuti {
-            background: #efb1ad;
-        }
-
-        .chip-sakit {
-            background: #f0d79f;
-        }
-
-        .chip-izin {
-            background: #b8d6ec;
-        }
-
-        .chip-lupa {
-            background: #d6d9de;
-        }
-
-        .chip-terlambat {
-            background: #f8b4a0;
-        }
-
-        .presence-legend {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 14px;
-            margin-top: 10px;
-            font-size: 12px;
-            color: #4b5563;
-        }
-
-        .presence-legend span {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .presence-legend i {
-            width: 16px;
-            height: 16px;
-            border-radius: 4px;
-            display: inline-block;
-        }
+        .sr-history .presence-cell { min-width: 0; padding-left: 4px; padding-right: 4px; }
+        .sr-history .presence-chip { font-size: 10px; line-height: 1.2; padding: 3px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; letter-spacing: -0.2px; }
+        @media (max-width: 1280px) { .sr-history .presence-chip { font-size: 9.5px; padding: 3px 4px; } }
     </style>
 @endsection
 
@@ -181,137 +22,278 @@
         }
         $dayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
         $monthLabel = $monthStart->translatedFormat('F Y');
-        $monthlyRowsByDate = collect($monthlyRows ?? [])->keyBy('date');
+        $rowsByDate = collect($monthlyRows ?? [])->keyBy('date');
     @endphp
 
-    <div class="presence-wrap">
-        <div class="presence-header">Presensi</div>
-        <div class="presence-body">
-            <form method="GET" action="{{ route('sheet-report') }}" class="presence-filter">
-                <div class="presence-filter-row">
-                    <input class="form-control" type="month" name="month" value="{{ $selectedMonth }}">
+        <div class="sr-history">
+        <div class="history-shell">
+            <div class="history-layout {{ $selectedUser ? 'has-detail' : '' }}">
+            <div class="history-card">
+                <div class="history-title">Laporan Presensi</div>
+                <form method="GET" action="{{ route('sheet-report') }}" class="history-filter">
+                    <input type="month" class="form-control" name="month" value="{{ $selectedMonth }}">
                     <select class="form-control" name="user_id" required>
                         <option value="">{{ __('global.pleaseSelect') }}</option>
-                        @foreach ($users as $user)
-                            <option value="{{ $user->id }}"
-                                {{ (string) $selectedUserId === (string) $user->id ? 'selected' : '' }}>
-                                {{ $user->name }}
-                            </option>
+                        @foreach ($users as $u)
+                            <option value="{{ $u->id }}" {{ (string) $selectedUserId === (string) $u->id ? 'selected' : '' }}>{{ $u->name }}</option>
                         @endforeach
                     </select>
-                    <button type="submit" class="btn btn-primary btn-sm">Tampilkan</button>
-                </div>
-                <div class="presence-filter-row">
+                    <button class="btn btn-primary btn-sm" type="submit">Tampilkan</button>
                     @if ($selectedUser)
-                        <button type="button" class="btn btn-primary btn-sm" id="export-pdf-btn">
-                            Ekspor PDF
-                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" id="export-pdf-btn">Ekspor PDF</button>
                     @endif
-                </div>
-            </form>
+                </form>
 
-            @if ($selectedUser)
-                <div class="mb-2 text-muted">
-                    <strong>{{ $selectedUser->name }}</strong> - {{ $monthLabel }}
-                </div>
-                <div class="presence-filter-row mb-2">
-                    <span class="badge badge-primary">Hari Kerja: {{ $workingDays }}</span>
-                    <span class="badge badge-success">Jumlah Kehadiran: {{ $attendanceDays }}</span>
-                </div>
-
-                <div class="presence-calendar">
-                    <div class="presence-grid">
-                        @foreach ($dayNames as $dayName)
-                            <div class="presence-day-name">{{ $dayName }}</div>
-                        @endforeach
+                @if (!$selectedUser)
+                    <div class="alert alert-info mb-0">Pilih peserta dan bulan, lalu klik Tampilkan.</div>
+                @else
+                    <div class="mb-2 text-muted">
+                        <strong>{{ $selectedUser->name }}</strong> - {{ $monthLabel }}
+                    </div>
+                    <div class="history-meta">
+                        <span class="badge badge-primary">Hari Kerja: {{ $workingDays }}</span>
+                        <span class="badge badge-success">Jumlah Kehadiran: {{ $attendanceDays }}</span>
                     </div>
 
-                    <div class="presence-grid">
-                        @foreach ($days as $day)
-                            @php
-                                $dateKey = $day->format('Y-m-d');
-                                $isCurrentMonth = $day->month === $monthStart->month;
-                                $isWeekend = $day->isWeekend();
-                                $isNationalHoliday = isset(($nationalHolidays ?? [])[$dateKey]);
-                                $row = $monthlyRowsByDate->get($dateKey);
-                                $timeIn = $row['time_in'] ?? '-';
-                                $timeOut = $row['time_out'] ?? '-';
-                                $hasTime = $row && ($timeIn !== '-' || $timeOut !== '-');
+                    <div class="presence-calendar-scroll">
+                        <div class="presence-calendar">
+                            <div class="presence-grid">
+                                @foreach ($dayNames as $dayName)
+                                    <div class="presence-day-name">{{ $dayName }}</div>
+                                @endforeach
+                            </div>
 
-                                $chipText = null;
-                                $chipClass = '';
+                            <div class="presence-grid">
+                                @foreach ($days as $day)
+                                    @php
+                                        $dateKey = $day->format('Y-m-d');
+                                        $isCurrentMonth = $day->month === $monthStart->month;
+                                        $isWeekend = $day->isWeekend();
+                                        $isNationalHoliday = isset(($nationalHolidays ?? [])[$dateKey]);
+                                        $row = $rowsByDate->get($dateKey);
+                                        $timeIn = $row['time_in'] ?? '-';
+                                        $timeOut = $row['time_out'] ?? '-';
+                                        $hasTime = $row && ($timeIn !== '-' || $timeOut !== '-');
 
-                                if ($isCurrentMonth) {
-                                    $status = $row['status'] ?? null;
-                                    if (
-                                        $hasTime &&
-                                        in_array($status, ['Terlambat', 'Sakit', 'Izin', 'Perjalanan Dinas'], true)
-                                    ) {
-                                        $chipText = $timeIn . ' - ' . $timeOut;
-                                        if ($status === 'Perjalanan Dinas') {
-                                            $chipClass = 'chip-dinas';
-                                        } elseif ($status === 'Sakit') {
-                                            $chipClass = 'chip-sakit';
-                                        } elseif ($status === 'Izin') {
-                                            $chipClass = 'chip-izin';
-                                        } else {
-                                            $chipClass = 'chip-terlambat';
-                                        }
-                                    } elseif ($status === 'Perjalanan Dinas') {
-                                        $chipText = 'Perjalanan Dinas';
-                                        $chipClass = 'chip-dinas';
-                                    } elseif ($status === 'Cuti') {
                                         $chipText = null;
                                         $chipClass = '';
-                                    } elseif ($status === 'Sakit') {
-                                        $chipText = 'Sakit';
-                                        $chipClass = 'chip-sakit';
-                                    } elseif ($status === 'Izin') {
-                                        $chipText = 'Izin';
-                                        $chipClass = 'chip-izin';
-                                    } elseif ($status === 'Tanpa Keterangan') {
-                                        $chipText = 'Lupa Presensi';
-                                        $chipClass = 'chip-lupa';
-                                    } elseif ($status === 'Terlambat') {
-                                        $chipText = 'Terlambat';
-                                        $chipClass = 'chip-terlambat';
-                                    } elseif ($hasTime) {
-                                        $chipText = $timeIn . ' - ' . $timeOut;
-                                        $chipClass = 'chip-hadir';
-                                    } elseif ($isWeekend || $isNationalHoliday) {
-                                        $chipText = 'Libur';
-                                        $chipClass = 'chip-lupa';
-                                    }
-                                }
-                            @endphp
 
-                            <div
-                                class="presence-cell {{ !$isCurrentMonth ? 'muted' : '' }} {{ $isWeekend || $isNationalHoliday ? 'holiday' : '' }}">
-                                <div class="presence-date">{{ $day->format('d') }}</div>
-                                @if ($chipText)
-                                    <div class="presence-chip {{ $chipClass }}">{{ $chipText }}</div>
-                                @endif
+                                        if ($isCurrentMonth) {
+                                            $status = $row['status'] ?? null;
+                                            if (
+                                                $hasTime &&
+                                                in_array($status, ['Terlambat', 'Perjalanan Dinas'], true)
+                                            ) {
+                                                $chipText = $timeIn . '-' . $timeOut;
+                                                $chipClass = $status === 'Perjalanan Dinas' ? 'chip-dinas' : 'chip-terlambat';
+                                            } elseif ($status === 'Perjalanan Dinas') {
+                                                $chipText = 'Perjalanan Dinas';
+                                                $chipClass = 'chip-dinas';
+                                            } elseif ($status === 'Cuti') {
+                                                $chipText = null;
+                                                $chipClass = '';
+                                            } elseif ($status === 'Sakit') {
+                                                $chipText = 'Sakit';
+                                                $chipClass = 'chip-sakit';
+                                            } elseif ($status === 'Izin') {
+                                                $chipText = 'Izin';
+                                                $chipClass = 'chip-izin';
+                                            } elseif ($status === 'Tanpa Keterangan') {
+                                                $chipText = 'Lupa Presensi';
+                                                $chipClass = 'chip-lupa';
+                                            } elseif ($status === 'Terlambat') {
+                                                $chipText = 'Terlambat';
+                                                $chipClass = 'chip-terlambat';
+                                            } elseif ($hasTime) {
+                                                $chipText = $timeIn . '-' . $timeOut;
+                                                $chipClass = 'chip-hadir';
+                                            } elseif ($isWeekend || $isNationalHoliday) {
+                                                $chipText = 'Libur';
+                                                $chipClass = 'chip-lupa';
+                                            }
+                                        }
+                                    @endphp
+                                    <div class="presence-cell {{ !$isCurrentMonth ? 'muted' : 'is-clickable' }} {{ $isWeekend || $isNationalHoliday ? 'holiday' : '' }} {{ $dateKey === now()->toDateString() ? 'is-today' : '' }}"
+                                        @if ($isCurrentMonth) data-date="{{ $dateKey }}" role="button" tabindex="0"
+                                            aria-label="Lihat detail {{ $day->translatedFormat('d F Y') }}" @endif>
+                                        <div class="presence-date">{{ $day->format('d') }}</div>
+                                        @if ($chipText)
+                                            <div class="presence-chip {{ $chipClass }}">{{ $chipText }}</div>
+                                        @endif
+                                    </div>
+                                @endforeach
                             </div>
-                        @endforeach
+                        </div>
                     </div>
-                </div>
 
-                <div class="presence-legend">
-                    <span><i class="chip-hadir"></i> Hadir</span>
-                    <span><i class="chip-dinas"></i> Perjalanan Dinas</span>
-                    <span><i class="chip-cuti"></i> Cuti</span>
-                    <span><i class="chip-sakit"></i> Sakit</span>
-                    <span><i class="chip-izin"></i> Izin</span>
-                    <span><i class="chip-terlambat"></i> Terlambat</span>
-                    <span><i class="chip-lupa"></i> Lupa Presensi</span>
-                </div>
+                    <div class="presence-legend">
+                        <span><i class="chip-hadir"></i> Hadir</span>
+                        <span><i class="chip-dinas"></i> Perjalanan Dinas</span>
+                        <span><i class="chip-sakit"></i> Sakit</span>
+                        <span><i class="chip-izin"></i> Izin</span>
+                        <span><i class="chip-terlambat"></i> Terlambat</span>
+                        <span><i class="chip-lupa"></i> Lupa Presensi</span>
+                    </div>
+                    <div class="history-hint">Pilih tanggal untuk melihat detail kehadiran pada hari itu.</div>
+                @endif
+            </div>
+
+            @if ($selectedUser)
+                <aside class="history-card history-detail" id="day-detail" aria-live="polite">
+                    <div class="detail-eyebrow">Detail tanggal</div>
+                    <h2 class="detail-date" id="detail-date">&nbsp;</h2>
+                    <div class="detail-pills" id="detail-pills"></div>
+                    <div class="detail-body" id="detail-body">
+                        <p class="detail-empty">Pilih tanggal pada kalender untuk melihat detail.</p>
+                    </div>
+                </aside>
             @endif
+            </div>
         </div>
     </div>
 @endsection
 
 @section('script-bottom')
     @if ($selectedUser)
+        <script>
+            (function() {
+                var details = @json($dayDetails ?? []);
+                var initialDate = @json($initialDate ?? null);
+                var cells = document.querySelectorAll('.presence-cell[data-date]');
+                var elDate = document.getElementById('detail-date');
+                var elPills = document.getElementById('detail-pills');
+                var elBody = document.getElementById('detail-body');
+                var panel = document.getElementById('day-detail');
+                if (!elDate || !elBody) return;
+
+                var PILL = {
+                    'Hadir': 'chip-hadir',
+                    'Terlambat': 'chip-terlambat',
+                    'Sakit': 'chip-sakit',
+                    'Izin': 'chip-izin',
+                    'Perjalanan Dinas': 'chip-dinas',
+                    'Tanpa Keterangan': 'chip-lupa',
+                    'Libur': 'chip-lupa',
+                    'Cuti': 'chip-lupa',
+                    'Belum Presensi': 'chip-lupa'
+                };
+                var STATUS_PILL = {
+                    approved: 'detail-pill is-good',
+                    rejected: 'detail-pill is-bad',
+                    pending: 'detail-pill is-warn'
+                };
+
+                // Semua teks disisipkan lewat textContent (aman dari XSS untuk isian alasan dll.).
+                function el(tag, cls, text) {
+                    var n = document.createElement(tag);
+                    if (cls) n.className = cls;
+                    if (text !== undefined && text !== null) n.textContent = text;
+                    return n;
+                }
+
+                function row(parent, label, value) {
+                    var r = el('div', 'detail-row');
+                    r.appendChild(el('span', 'detail-label', label));
+                    r.appendChild(el('strong', 'detail-value', value || '\u2014'));
+                    parent.appendChild(r);
+                }
+
+                function times(inT, outT) {
+                    return 'Masuk ' + (inT || '\u2014') + '  \u00b7  Pulang ' + (outT || '\u2014');
+                }
+
+                function renderRequest(req) {
+                    var box = el('div', 'detail-section');
+                    var head = el('div', 'detail-section-head');
+                    head.appendChild(el('span', 'detail-section-title', req.type_label));
+                    head.appendChild(el('span', STATUS_PILL[req.status] || 'detail-pill', req.status_label));
+                    box.appendChild(head);
+
+                    if (req.type === 'lupa_absensi') {
+                        row(box, 'Diajukan pada', req.submitted_at);
+                        row(box, 'Sebelum', times(req.before_in, req.before_out));
+                        row(box, 'Setelah', times(req.after_in, req.after_out));
+                        row(box, 'Alasan', req.reason);
+                    } else {
+                        row(box, 'Periode', req.is_range ? req.period + ' (' + req.days + ' hari)' : req.period);
+                        row(box, 'Diajukan pada', req.submitted_at);
+                        row(box, 'Alasan', req.reason);
+                    }
+                    if (req.admin_note) row(box, 'Catatan admin', req.admin_note);
+                    return box;
+                }
+
+                function render(date) {
+                    var d = details[date];
+                    elBody.innerHTML = '';
+                    elPills.innerHTML = '';
+                    if (!d) {
+                        elDate.textContent = '\u00a0';
+                        elBody.appendChild(el('p', 'detail-empty', 'Pilih tanggal pada kalender untuk melihat detail.'));
+                        return;
+                    }
+
+                    elDate.textContent = d.label;
+                    var pill = el('span', 'detail-pill ' + (PILL[d.status] || 'chip-lupa'), d.status_label);
+                    elPills.appendChild(pill);
+                    var hasCorrection = d.requests.some(function(r) {
+                        return r.type === 'lupa_absensi';
+                    });
+                    if (hasCorrection) elPills.appendChild(el('span', 'detail-pill chip-lupa', 'Koreksi kehadiran'));
+                    if (d.holiday_label && d.status !== 'Libur') elPills.appendChild(el('span', 'detail-pill chip-lupa', d.holiday_label));
+
+                    // Presensi
+                    var att = el('div', 'detail-section is-plain');
+                    row(att, 'Jam masuk', d.time_in);
+                    row(att, 'Jam pulang', d.time_out);
+                    d.late_info.forEach(function(t) {
+                        att.appendChild(el('p', 'detail-note is-warn', t));
+                    });
+                    if (d.note_in) row(att, 'Catatan masuk', d.note_in);
+                    if (d.note_out) row(att, 'Catatan pulang', d.note_out);
+                    elBody.appendChild(att);
+
+                    if (!d.time_in && !d.time_out && !d.requests.length) {
+                        elBody.appendChild(el('p', 'detail-empty', d.holiday_label ?
+                            d.holiday_label + ' \u2014 tidak ada kewajiban presensi.' :
+                            'Belum ada data kehadiran pada tanggal ini.'));
+                    }
+
+                    // Pengajuan (koreksi kehadiran, sakit, izin)
+                    d.requests.forEach(function(req) {
+                        elBody.appendChild(renderRequest(req));
+                    });
+                }
+
+                function select(date, userInitiated) {
+                    cells.forEach(function(c) {
+                        c.classList.toggle('is-selected', c.getAttribute('data-date') === date);
+                    });
+                    render(date);
+                    // Di layar kecil panel berada di bawah kalender: gulir agar terlihat.
+                    if (userInitiated && panel && window.innerWidth < 992) {
+                        panel.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'nearest'
+                        });
+                    }
+                }
+
+                cells.forEach(function(c) {
+                    c.addEventListener('click', function() {
+                        select(c.getAttribute('data-date'), true);
+                    });
+                    c.addEventListener('keydown', function(e) {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            select(c.getAttribute('data-date'), true);
+                        }
+                    });
+                });
+
+                if (initialDate) select(initialDate, false);
+            })();
+        </script>
         <script>
             (function() {
                 var btn = document.getElementById('export-pdf-btn');

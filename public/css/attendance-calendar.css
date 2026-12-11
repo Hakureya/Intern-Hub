@@ -1,0 +1,461 @@
+/* Kalender kehadiran (tampilan pov peserta) untuk halaman admin: Laporan Presensi.
+   Semua selector di-scope dengan .sr-history. Sumber: cerah-portal.css */
+
+.sr-history .history-shell {
+    max-width: 1180px;
+    margin: 0 auto;
+}
+
+.sr-history .history-card {
+    background: #fff;
+    border: 1px solid var(--cs-line);
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: none;
+    margin-top: 16px;
+}
+
+.sr-history .history-title {
+    font: 800 20px var(--cs-display);
+    letter-spacing: -.8px;
+    margin: 0 0 14px;
+    color: var(--cs-ink);
+}
+
+.sr-history .history-card label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--cs-ink);
+    letter-spacing: 0;
+    text-transform: none;
+    margin-bottom: 7px;
+}
+
+.sr-history .history-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.sr-history .history-filter .form-control {
+    max-width: 220px;
+}
+
+.sr-history .presence-calendar-scroll {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
+    padding-bottom: 6px;
+}
+
+.sr-history .presence-calendar {
+    border: 1px solid var(--cs-line);
+    border-radius: 12px;
+    overflow: hidden;
+    background: #fff;
+    min-width: 760px;
+}
+
+.sr-history .presence-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.sr-history .presence-day-name {
+    text-align: center;
+    padding: 11px 8px;
+    background: #f3f9fc;
+    color: #7f909c;
+    font-weight: 800;
+    font-size: 10px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--cs-line);
+}
+
+.sr-history .presence-cell {
+    min-height: 96px;
+    padding: 9px 9px 7px;
+    border-right: 1px solid var(--cs-line-soft);
+    border-top: 1px solid var(--cs-line-soft);
+    background: #fff;
+}
+
+.sr-history .presence-cell:nth-child(7n) {
+    border-right: 0;
+}
+
+.sr-history .presence-cell.muted {
+    background: #f7fbfd;
+    color: #bac3c9;
+}
+
+.sr-history .presence-cell.holiday {
+    background: #eaf5fb;
+}
+
+.sr-history .presence-date {
+    text-align: right;
+    font-size: 12px;
+    font-weight: 700;
+    color: #4d5b65;
+    margin-bottom: 8px;
+}
+
+.sr-history .presence-cell.muted .presence-date {
+    color: #bac3c9;
+}
+
+.sr-history .presence-chip {
+    border-radius: 20px;
+    padding: 4px 9px;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: #2a3f55;
+    max-width: 140px;
+    margin: 0 auto;
+    white-space: pre-line;
+    line-height: 1.25;
+}
+
+.sr-history .chip-hadir {
+    background: #dcebc0;
+    color: #4d6a1d;
+}
+
+.sr-history .chip-dinas {
+    background: #dbe6fb;
+    color: #3f5fa6;
+}
+
+.sr-history .chip-cuti {
+    background: transparent;
+    border: 1px solid #d6d9de;
+}
+
+.sr-history .chip-sakit {
+    background: var(--cs-rose-soft);
+    color: #a8506a;
+}
+
+.sr-history .chip-izin {
+    background: #d9ecf6;
+    color: #176296;
+}
+
+.sr-history .chip-lupa {
+    background: #e0ebf1;
+    color: #637480;
+}
+
+.sr-history .chip-terlambat {
+    background: var(--cs-amber-soft);
+    color: #8d6b1b;
+}
+
+.sr-history .presence-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-top: 16px;
+    font-size: 11px;
+    color: #7d8e9b;
+}
+
+.sr-history .presence-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.sr-history .presence-legend i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+.sr-history .presence-legend i.chip-hadir {
+    background: #83a73a;
+}
+
+.sr-history .presence-legend i.chip-dinas {
+    background: #6f93d8;
+}
+
+.sr-history .presence-legend i.chip-sakit {
+    background: #c57b91;
+}
+
+.sr-history .presence-legend i.chip-izin {
+    background: #4f9acb;
+}
+
+.sr-history .presence-legend i.chip-terlambat {
+    background: #c49a38;
+}
+
+.sr-history .presence-legend i.chip-lupa {
+    background: #c0c5c8;
+}
+
+@media (max-width: 768px) {
+    .sr-history .history-card {
+        padding: 18px;
+    }
+
+    .sr-history .history-filter .form-control {
+        max-width: none;
+        width: 100%;
+    }
+
+    .sr-history .history-filter .btn {
+        width: calc(50% - 5px);
+    }
+
+    .sr-history .presence-cell {
+        min-height: 84px;
+        padding: 7px 6px 5px;
+    }
+
+    .sr-history .presence-chip {
+        font-size: 10px;
+        padding: 3px 7px;
+    }
+}
+
+.sr-history .history-shell {
+    max-width: 1280px;
+}
+
+.sr-history .history-layout.has-detail {
+    display: grid;
+    grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr);
+    gap: 20px;
+    align-items: start;
+}
+
+.sr-history .history-layout .history-card {
+    margin-top: 0;
+}
+
+.sr-history .history-layout > * {
+    min-width: 0;
+}
+
+.sr-history .history-layout.has-detail .presence-calendar {
+    min-width: 620px;
+}
+
+.sr-history .presence-cell.is-clickable {
+    cursor: pointer;
+    transition: background .15s, box-shadow .15s;
+}
+
+.sr-history .presence-cell.is-clickable:hover {
+    background: var(--cs-primary-soft);
+}
+
+.sr-history .presence-cell.is-clickable:focus-visible {
+    outline: 2px solid var(--cs-primary);
+    outline-offset: -2px;
+}
+
+.sr-history .presence-cell.is-selected {
+    background: #eef7fc;
+    box-shadow: inset 0 0 0 2px var(--cs-primary);
+}
+
+.sr-history .presence-cell.is-today .presence-date {
+    color: var(--cs-primary);
+    font-weight: 800;
+}
+
+.sr-history .history-hint {
+    margin-top: 8px;
+    font-size: 11px;
+    color: var(--cs-soft);
+}
+
+.sr-history .history-detail {
+    position: sticky;
+    top: 88px;
+    padding: 24px;
+}
+
+.sr-history .detail-eyebrow {
+    font-size: 10px;
+    letter-spacing: .16em;
+    font-weight: 800;
+    color: #7b8a99;
+    text-transform: uppercase;
+}
+
+.sr-history .detail-date {
+    font: 800 24px/1.2 var(--cs-display);
+    letter-spacing: -1px;
+    margin: 12px 0 14px;
+    color: var(--cs-ink);
+}
+
+.sr-history .detail-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.sr-history .detail-pill {
+    display: inline-block;
+    padding: 6px 11px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 800;
+    background: #e6eef4;
+    color: #44596b;
+}
+
+.sr-history .detail-pill.is-good {
+    background: #eaf3d4;
+    color: #55671f;
+}
+
+.sr-history .detail-pill.is-warn {
+    background: var(--cs-amber-soft);
+    color: var(--cs-amber);
+}
+
+.sr-history .detail-pill.is-bad {
+    background: var(--cs-rose-soft);
+    color: var(--cs-rose);
+}
+
+.sr-history .detail-section {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--cs-line);
+}
+
+.sr-history .detail-section.is-plain {
+    border-top: 0;
+    padding-top: 0;
+    margin-top: 10px;
+}
+
+.sr-history .detail-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 4px;
+}
+
+.sr-history .detail-section-title {
+    font: 800 14px var(--cs-display);
+    letter-spacing: -.3px;
+    color: var(--cs-ink);
+}
+
+.sr-history .detail-section-head .detail-pill {
+    padding: 4px 9px;
+    font-size: 10px;
+    border-radius: 20px;
+}
+
+.sr-history .detail-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 11px 0;
+    border-bottom: 1px solid #eef3f7;
+    font-size: 12px;
+}
+
+.sr-history .detail-row:last-child {
+    border-bottom: 0;
+}
+
+.sr-history .detail-label {
+    color: #6b7d8c;
+    flex-shrink: 0;
+}
+
+.sr-history .detail-value {
+    text-align: right;
+    font-weight: 700;
+    color: var(--cs-ink);
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+.sr-history .detail-note {
+    margin: 8px 0 0;
+    padding: 9px 11px;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.6;
+    background: #eef6fa;
+    color: #44596b;
+}
+
+.sr-history .detail-note.is-warn {
+    background: var(--cs-amber-soft);
+    color: #86671f;
+}
+
+.sr-history .detail-empty {
+    margin: 16px 0 0;
+    font-size: 12px;
+    line-height: 1.7;
+    color: #7b8a99;
+}
+
+@media (max-width: 991.98px) {
+    .sr-history .history-layout.has-detail {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sr-history .history-detail {
+        position: static;
+    }
+}
+
+@media (max-width: 768px) {
+    .sr-history .history-hint::after {
+        content: " Geser kalender ke kiri atau kanan untuk melihat kolom hari yang tidak tampil.";
+    }
+}
+
+.sr-history .history-card {
+    margin-top: 0;
+}
+
+.sr-history .history-detail {
+    top: 90px;
+}
+
+.sr-history .history-filter select.form-control {
+    max-width: 260px;
+}
+
+.sr-history .history-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.sr-history .history-meta .badge {
+    font-size: 12px;
+    padding: 6px 10px;
+}
+
+.sr-history .history-filter .btn {
+    height: 38px;
+}

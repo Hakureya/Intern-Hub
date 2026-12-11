@@ -1,7 +1,7 @@
 @extends('layouts.master')
 
 @section('css')
-    <link href="{{ URL::asset('css/work-log.css') }}?v=19" rel="stylesheet" type="text/css" />
+    <link href="{{ URL::asset('css/work-log.css') }}?v=31" rel="stylesheet" type="text/css" />
 @endsection
 
 @section('breadcrumb')
@@ -27,9 +27,10 @@
                 </p>
             </div>
             <div class="wl-head-actions">
+                <button type="button" class="wl-btn" data-wl-open="#wl-export"><i class="mdi mdi-file-word-outline"></i> Export dokumen</button>
                 @if ($type === 'daily')
                     <button type="button" class="wl-btn" data-wl-open="#wl-cat-modal"><i class="mdi mdi-tag-multiple-outline"></i> Atur kategori</button>
-                    <a href="{{ route('work-logs.create', ['type' => 'daily']) }}" class="wl-btn wl-btn--primary"><i class="mdi mdi-plus"></i> Tambah tugas harian</a>
+                    <a href="{{ route('work-logs.create', ['type' => 'daily', 'kind' => $kind === 'all' ? 'record' : $kind]) }}" class="wl-btn wl-btn--primary"><i class="mdi mdi-plus"></i> Tambah tugas harian</a>
                 @else
                     <a href="{{ route('work-logs.create') }}" class="wl-btn wl-btn--primary">
                         <i class="mdi mdi-plus"></i> Tambah tugas proyek
@@ -69,9 +70,10 @@
             @endunless
             <input type="hidden" name="status" value="{{ $status }}">
             <input type="hidden" name="type" value="{{ $type }}">
+            @if ($type === 'daily') <input type="hidden" name="kind" value="{{ $kind }}"> @endif
             <div class="wl-f" style="flex: 0 0 auto; display: flex; gap: 8px;">
                 <button type="submit" class="wl-btn wl-btn--primary">Cari</button>
-                <a href="{{ route('work-logs.index', ['type' => $type]) }}" class="wl-btn">Reset</a>
+                <a href="{{ route('work-logs.index', ['type' => $type] + ($type === 'daily' ? ['kind' => $kind] : [])) }}" class="wl-btn">Reset</a>
             </div>
         </form>
 
@@ -84,10 +86,14 @@
                 <i class="mdi mdi-calendar-check-outline"></i> Tugas Harian <small>{{ $typeCounts['daily'] }}</small></a>
         </div>
 
+        @if ($type === 'daily')
+            @include('includes.work-kind-tabs', ['route' => 'work-logs.index', 'tq' => $tq, 'kind' => $kind, 'kindCounts' => $kindCounts])
+        @endif
+
         {{-- Filter status (tugas dengan minimal satu peserta berstatus tsb); filter lain tetap terbawa. --}}
         <div class="wl-stats">
             {{-- Memakai tag PHP biasa karena direktif php satu baris bentrok dengan blok php di file ini. --}}
-            <?php $sq = array_filter(['month' => $month, 'q' => $search, 'user_id' => $userId, 'division_id' => $divisionId]) + ['type' => $type]; ?>
+            <?php $sq = array_filter(['month' => $month, 'q' => $search, 'user_id' => $userId, 'division_id' => $divisionId]) + ['type' => $type] + ($type === 'daily' ? ['kind' => $kind] : []); ?>
             <a class="wl-stat {{ $status === '' ? 'is-active' : '' }}" href="{{ route('work-logs.index', $sq) }}">
                 <b>{{ $stats['semua'] }}</b><span>Semua tugas</span></a>
             <a class="wl-stat {{ $status === 'sudah' ? 'is-active' : '' }}" href="{{ route('work-logs.index', $sq + ['status' => 'sudah']) }}">
@@ -208,10 +214,99 @@
         </div>
     </div>
     @endif
+
+    {{-- Popup export hasil pekerjaan peserta ke dokumen Word --}}
+    @php
+        $exportOpen = $errors->hasAny(['export', 'scope', 'user_id', 'type', 'period', 'categories']);
+        $expScope = old('scope', 'all');
+        $expType = old('type', 'both');
+        $expPeriod = old('period', 'month');
+        $expUser = (int) old('user_id', $userId);
+        $expCats = old('categories', $exportCategories);
+        $catUsers = [];
+        foreach ($exportCategoryMap as $uid => $cats) {
+            foreach ($cats as $c) { $catUsers[$c][] = $uid; }
+        }
+    @endphp
+    <div class="wl-modal wl {{ $exportOpen ? 'is-open' : '' }}" id="wl-export">
+        <div class="wl-modal-box" style="width: min(560px, 100%);">
+            <div class="wl-modal-head">
+                <h5>Export hasil pekerjaan ke dokumen</h5>
+                <button type="button" class="wl-modal-x" data-wl-close aria-label="Tutup">&times;</button>
+            </div>
+            <form method="GET" action="{{ route('work-logs.export') }}" class="wl-modal-body" id="wl-export-form">
+                <div class="wl-sub" style="margin-bottom: 12px;">
+                    Hanya pekerjaan berstatus selesai yang dimasukkan. Satu peserta menghasilkan dokumen Word (.docx); seluruh peserta menghasilkan file .zip berisi satu dokumen per peserta.
+                </div>
+
+                @foreach (['export', 'scope', 'user_id', 'type', 'period', 'categories'] as $k)
+                    @error($k) <div class="wl-error" style="margin-bottom: 8px;">{{ $message }}</div> @enderror
+                @endforeach
+
+                <div class="wl-field">
+                    <label class="wl-label">Peserta magang</label>
+                    <div class="wl-radio-group">
+                        <label class="wl-radio"><input type="radio" name="scope" value="all" {{ $expScope === 'all' ? 'checked' : '' }}> Seluruh peserta{{ $isMentor ? ' divisi' : '' }} ({{ $participants->count() }})</label>
+                        <label class="wl-radio"><input type="radio" name="scope" value="one" {{ $expScope === 'one' ? 'checked' : '' }}> Satu peserta</label>
+                    </div>
+                    <select name="user_id" id="wl-exp-user" class="wl-select" style="margin-top: 8px;">
+                        <option value="">- Pilih peserta -</option>
+                        @foreach ($participants as $p)
+                            <option value="{{ $p->id }}" {{ $expUser === (int) $p->id ? 'selected' : '' }}>{{ $p->name }}{{ optional($p->division)->name ? ' · ' . $p->division->name : '' }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="wl-field">
+                    <label class="wl-label">Jenis tugas</label>
+                    <div class="wl-radio-group">
+                        @foreach (\App\Support\WorkLogReport::TYPES as $val => $text)
+                            <label class="wl-radio"><input type="radio" name="type" value="{{ $val }}" {{ $expType === $val ? 'checked' : '' }}> {{ $text }}</label>
+                        @endforeach
+                    </div>
+                </div>
+
+                <div class="wl-field">
+                    <label class="wl-label">Format tanggal</label>
+                    <div class="wl-radio-group">
+                        @foreach (\App\Support\WorkLogReport::PERIODS as $val => $text)
+                            <label class="wl-radio"><input type="radio" name="period" value="{{ $val }}" {{ $expPeriod === $val ? 'checked' : '' }}> {{ $text }}</label>
+                        @endforeach
+                    </div>
+                </div>
+
+                <div class="wl-field" id="wl-exp-cats">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                        <label class="wl-label" style="margin: 0;">Kategori tugas harian yang dimasukkan</label>
+                        <span>
+                            <button type="button" class="wl-btn wl-btn--sm" data-exp-cats="all">Pilih semua</button>
+                            <button type="button" class="wl-btn wl-btn--sm" data-exp-cats="none">Kosongkan</button>
+                        </span>
+                    </div>
+                    <div style="display: grid; gap: 6px; margin-top: 8px; max-height: 220px; overflow-y: auto;">
+                        @forelse ($exportCategories as $cat)
+                            <label class="wl-radio" style="justify-content: flex-start;" data-exp-cat data-users="{{ implode(',', $catUsers[$cat] ?? []) }}">
+                                <input type="checkbox" name="categories[]" value="{{ $cat }}" {{ in_array($cat, (array) $expCats, true) ? 'checked' : '' }}>
+                                {{ $cat === \App\Support\WorkLogReport::NO_CATEGORY ? 'Tanpa kategori' : $cat }}
+                            </label>
+                        @empty
+                            <div class="wl-hint">Belum ada kategori yang pernah diselesaikan.</div>
+                        @endforelse
+                    </div>
+                    <div class="wl-hint" style="margin-top: 6px;">Hanya kategori yang pernah diselesaikan oleh peserta terpilih.</div>
+                </div>
+
+                <div style="display: flex; gap: 8px; justify-content: flex-end;">
+                    <button type="button" class="wl-btn" data-wl-close>Batal</button>
+                    <button type="submit" class="wl-btn wl-btn--primary"><i class="mdi mdi-download"></i> Export</button>
+                </div>
+            </form>
+        </div>
+    </div>
 @endsection
 
 @section('script')
-    <script src="{{ URL::asset('js/work-log.js') }}?v=11"></script>
+    <script src="{{ URL::asset('js/work-log.js') }}?v=21"></script>
 
     @if ($type === 'daily')
     <script>
@@ -256,13 +351,16 @@
                     var uses = document.createElement('small'); uses.textContent = c.uses + ' tugas';
                     row.appendChild(name); row.appendChild(uses);
                     row.appendChild(btn('Ubah', '', function () {
-                        var v = window.prompt('Nama kategori', c.name);
-                        if (v === null || !v.trim() || v.trim() === c.name) { return; }
-                        api('PUT', base + '/' + c.id, { name: v.trim() }).then(render).catch(fail);
+                        CSDialog.prompt({ title: 'Ubah kategori', message: 'Nama kategori', value: c.name, maxLength: 40, confirmText: 'Simpan' }).then(function (v) {
+                            if (v === null || !v.trim() || v.trim() === c.name) { return; }
+                            api('PUT', base + '/' + c.id, { name: v.trim() }).then(render).catch(fail);
+                        });
                     }));
                     row.appendChild(btn('Hapus', 'is-del', function () {
-                        if (!window.confirm('Hapus kategori "' + c.name + '"? Tugas lama tetap menyimpan namanya.')) { return; }
-                        api('DELETE', base + '/' + c.id).then(render).catch(fail);
+                        CSDialog.confirm({ level: 'warning', title: 'Hapus kategori?', message: 'Kategori "' + c.name + '" akan dihapus. Tugas lama tetap menyimpan namanya.', confirmText: 'Ya, hapus', danger: true }).then(function (ok) {
+                            if (!ok) { return; }
+                            api('DELETE', base + '/' + c.id).then(render).catch(fail);
+                        });
                     }));
                     listEl.appendChild(row);
                 });
@@ -281,4 +379,43 @@
         })();
     </script>
     @endif
+    <script>
+        (function () {
+            var form = document.getElementById('wl-export-form');
+            if (!form) { return; }
+            var userSel = document.getElementById('wl-exp-user');
+            var catBox = document.getElementById('wl-exp-cats');
+            var catRows = form.querySelectorAll('[data-exp-cat]');
+
+            function val(name) { var r = form.querySelector('input[name="' + name + '"]:checked'); return r ? r.value : ''; }
+
+            function sync() {
+                var one = val('scope') === 'one';
+                userSel.style.display = one ? '' : 'none';
+                userSel.disabled = !one;
+
+                var uid = one ? userSel.value : '';
+                catRows.forEach(function (row) {
+                    var users = (row.getAttribute('data-users') || '').split(',');
+                    var show = !uid || users.indexOf(uid) !== -1;
+                    row.style.display = show ? '' : 'none';
+                    row.querySelector('input').disabled = !show;
+                });
+                catBox.style.display = val('type') === 'project' ? 'none' : '';
+            }
+
+            form.querySelectorAll('input[name="scope"], input[name="type"]').forEach(function (r) { r.addEventListener('change', sync); });
+            userSel.addEventListener('change', sync);
+            form.querySelectorAll('[data-exp-cats]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var on = b.getAttribute('data-exp-cats') === 'all';
+                    catRows.forEach(function (row) {
+                        var c = row.querySelector('input');
+                        if (!c.disabled) { c.checked = on; }
+                    });
+                });
+            });
+            sync();
+        })();
+    </script>
 @endsection

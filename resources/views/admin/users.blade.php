@@ -554,6 +554,8 @@
                                     @endunless
                                     <a class="dropdown-item" href="javascript:void(0);" data-export="2"><i
                                             class="fa fa-file-pdf"></i> PDF</a>
+                                    <a class="dropdown-item" href="javascript:void(0);" id="pm-export-word"><i
+                                            class="fa fa-file-word"></i> Word</a>
                                 </div>
                             </div>
                             <div class="dropdown">
@@ -565,6 +567,11 @@
                             </div>
                         </div>
                     </div>
+
+                    {{-- Ekspor Word: id baris yang sedang tampil + kolom aktif dikirim ke server (templat Daftar Peserta Magang) --}}
+                    <form id="pm-word-form" method="POST" action="{{ route('users.export.word') }}" style="display:none">
+                        @csrf
+                    </form>
 
                     <div class="table-responsive">
                         <table id="datatable-users" class="table dt-responsive nowrap" style="width: 100%;">
@@ -595,10 +602,11 @@
                                         $divisionName = optional($user->division)->name;
                                         $isActive = $isActiveIntern($user);
                                     @endphp
-                                    <tr>
+                                    <tr data-id="{{ $user->id }}">
                                         <td class="pm-name">{{ $user->name }}</td>
                                         <td>{!! $user->major ? e($user->major) : '<span class="pm-empty">-</span>' !!}</td>
-                                        <td data-order="{{ $periodMonths ?? 0 }}" data-export="{{ $periodText ?? '-' }}">
+                                        <td data-order="{{ $periodMonths ?? 0 }}" data-export="{{ $periodText ?? '-' }}"
+                                            data-doc="{{ $user->internship_start_date && $user->internship_end_date ? \Carbon\Carbon::parse($user->internship_start_date)->format('d/m/Y') . ' – ' . \Carbon\Carbon::parse($user->internship_end_date)->format('d/m/Y') : '-' }}">
                                             @if ($periodMonths)
                                                 {{ $periodMonths }} bulan
                                             @else
@@ -606,7 +614,7 @@
                                             @endif
                                         </td>
                                         <td>{!! $divisionName ? e($divisionName) : '<span class="pm-empty">-</span>' !!}</td>
-                                        <td data-order="{{ $isActive ? 0 : 1 }}"
+                                        <td data-order="{{ $isActive ? 0 : 1 }}" data-doc="{{ $isActive ? 'Aktif' : 'Tidak Aktif' }}"
                                             data-search="{{ $isActive ? 'Active' : 'Inactive' }}"><span
                                                 class="pm-status {{ $isActive ? 'active' : 'inactive' }}">{{ $isActive ? 'Active' : 'Inactive' }}</span>
                                         </td>
@@ -616,6 +624,12 @@
                                                     title="Detail" aria-label="Detail {{ $user->name }}">
                                                     <i class="fa fa-eye"></i>
                                                 </a>
+                                                @unless (auth()->user()->isMentor())
+                                                    <a href="{{ route('users.edit', $user->name) }}" class="pm-act"
+                                                        title="Edit" aria-label="Edit {{ $user->name }}">
+                                                        <i class="fa fa-pen"></i>
+                                                    </a>
+                                                @endunless
                                             </div>
                                         </td>
                                     </tr>
@@ -638,6 +652,24 @@
             var WEIGHTS = [30, 24, 30, 24, 12]; // lebar relatif kolom 0-4
             var hidden = {}; // kolom yang disembunyikan lewat menu "Tampilkan kolom"
             var table;
+
+            function copyText(text) {
+                if (navigator.clipboard && window.isSecureContext) {
+                    return navigator.clipboard.writeText(text);
+                }
+                return new Promise(function(resolve, reject) {
+                    var ta = document.createElement('textarea');
+                    ta.value = text;
+                    ta.setAttribute('readonly', '');
+                    ta.style.cssText = 'position:fixed;top:-1000px;opacity:0';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    var ok = false;
+                    try { ok = document.execCommand('copy'); } catch (err) {}
+                    document.body.removeChild(ta);
+                    ok ? resolve() : reject();
+                });
+            }
 
             function pad(n) { return (n < 10 ? '0' : '') + n; }
             function stamp() {
@@ -694,15 +726,27 @@
                     }
                 },
                 buttons: [{
-                        extend: 'copyHtml5',
+                        // Salin ke clipboard (format tab, siap ditempel ke Excel) + notifikasi kustom
                         text: 'Salin',
-                        title: JUDUL,
-                        copyTitle: 'Tersalin',
-                        copySuccess: {
-                            _: '%d baris tersalin ke clipboard',
-                            1: '1 baris tersalin ke clipboard'
-                        },
-                        exportOptions: exportCols
+                        action: function(e, dt) {
+                            var data = dt.buttons.exportData(exportCols);
+                            var clean = function(v) { return String(v).replace(/[\t\r\n]+/g, ' '); };
+                            var text = [data.header].concat(data.body).map(function(r) {
+                                return r.map(clean).join('\t');
+                            }).join('\n');
+                            var n = data.body.length;
+
+                            copyText(text).then(function() {
+                                CSDialog.toast({
+                                    level: 'success',
+                                    title: 'Berhasil disalin',
+                                    message: n + ' data peserta tersalin. Tempel di Excel atau dokumen lain dengan Ctrl+V.',
+                                    timer: 3200
+                                });
+                            }).catch(function() {
+                                CSDialog.error('Browser menolak akses clipboard. Coba lagi atau gunakan ekspor Excel.', 'Gagal menyalin');
+                            });
+                        }
                     },
                     {
                         extend: 'excelHtml5',
@@ -760,72 +804,100 @@
                     {
                         extend: 'pdfHtml5',
                         text: 'PDF',
-                        orientation: 'landscape',
+                        orientation: 'portrait',
                         pageSize: 'A4',
-                        title: JUDUL,
                         filename: fileName,
-                        messageTop: filterInfo,
-                        exportOptions: exportCols,
+                        exportOptions: {
+                            columns: exportCols.columns,
+                            format: {
+                                body: function(data, row, col) {
+                                    var node = table.cell(row, col).node();
+                                    var t = node ? node.getAttribute('data-doc') : null;
+                                    if (t !== null) return t;
+                                    return exportCols.format.body(data, row, col);
+                                }
+                            }
+                        },
                         customize: function(doc) {
-                            var M = 40;
-                            doc.pageMargins = [M, 36, M, 40];
-                            doc.defaultStyle.fontSize = 9;
-                            doc.styles.title = { fontSize: 16, bold: true, alignment: 'left', margin: [0, 0, 0, 4] };
-                            doc.styles.message = { fontSize: 9, color: '#6b7280', margin: [0, 0, 0, 10] };
-                            doc.styles.tableHeader = {
-                                bold: true, fontSize: 9, color: '#1f2430',
-                                fillColor: '#e9eaf7', alignment: 'left'
-                            };
-                            doc.styles.tableBodyOdd = { fillColor: '#ffffff' };
-                            doc.styles.tableBodyEven = { fillColor: '#f7f9fb' };
+                            // Mengikuti Template_Peserta_Magang: A4 potret, margin 0,5", tabel berbingkai hitam, header abu-abu.
+                            var M = 36;
+                            var src = doc.content.filter(function(c) { return c.table; })[0].table.body;
+                            var ids = exportedCols();
+                            var align = ['left', 'center', 'center', 'left', 'left']; // nama, jurusan, periode, divisi, status
+                            var weight = [1842, 1985, 2882, 2126, 1134];              // lebar kolom templat
 
-                            var tbl = doc.content.filter(function(c) { return c.table; })[0];
-                            var body = tbl.table.body;
-
-                            // Kolom nomor di depan
-                            body.forEach(function(row, r) {
-                                row.unshift(r === 0 ?
-                                    { text: 'No', style: 'tableHeader', alignment: 'center' } :
-                                    { text: String(r), alignment: 'center', style: r % 2 ? 'tableBodyOdd' : 'tableBodyEven' });
+                            var body = src.map(function(row, r) {
+                                var cells = row.map(function(cell, k) {
+                                    var txt = String(cell.text);
+                                    return r === 0
+                                        ? { text: txt, bold: true, alignment: 'center', fillColor: '#f2f2f2', margin: [0, 1, 0, 1] }
+                                        : { text: txt, alignment: align[ids[k]], margin: [0, 1, 0, 1] };
+                                });
+                                cells.unshift(r === 0
+                                    ? { text: 'No', bold: true, alignment: 'center', fillColor: '#f2f2f2', margin: [0, 1, 0, 1] }
+                                    : { text: String(r), alignment: 'center', margin: [0, 1, 0, 1] });
+                                return cells;
                             });
 
-                            // Lebar tetap (pt) sesuai ruang halaman A4 landscape
-                            var noW = 28;
-                            var avail = 841.89 - 2 * M - noW;
-                            var ids = exportedCols();
-                            var total = ids.reduce(function(a, c) { return a + WEIGHTS[c]; }, 0);
-                            tbl.table.widths = [noW].concat(ids.map(function(c) {
-                                return Math.floor(avail * WEIGHTS[c] / total);
+                            // Lebar dalam persen dari area cetak: tabel selalu pas selebar halaman, tidak bergantung ukuran kertas.
+                            var noPct = 4.5;
+                            var total = ids.reduce(function(a, c) { return a + weight[c]; }, 0);
+                            var widths = [noPct + '%'].concat(ids.map(function(c) {
+                                return (Math.floor((100 - noPct) * weight[c] / total * 100) / 100) + '%';
                             }));
-                            tbl.table.headerRows = 1;
-                            tbl.layout = {
-                                hLineWidth: function() { return 0.5; },
-                                vLineWidth: function() { return 0.5; },
-                                hLineColor: function() { return '#d5dae0'; },
-                                vLineColor: function() { return '#d5dae0'; },
-                                paddingTop: function() { return 4; },
-                                paddingBottom: function() { return 4; },
-                                paddingLeft: function() { return 6; },
-                                paddingRight: function() { return 6; }
-                            };
 
-                            var printed = new Date();
-                            doc.footer = function(page, pages) {
-                                return {
-                                    margin: [M, 0, M, 0],
-                                    fontSize: 8,
-                                    color: '#6b7280',
-                                    columns: [
-                                        { text: 'Dicetak ' + pad(printed.getDate()) + '/' + pad(printed.getMonth() + 1) +
-                                            '/' + printed.getFullYear() + ' ' + pad(printed.getHours()) + ':' +
-                                            pad(printed.getMinutes()), alignment: 'left' },
-                                        { text: page + ' / ' + pages, alignment: 'right' }
-                                    ]
-                                };
+                            var bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus',
+                                'September', 'Oktober', 'November', 'Desember'];
+                            var d = new Date();
+                            var printed = d.getDate() + ' ' + bulan[d.getMonth()] + ' ' + d.getFullYear() + ', ' +
+                                pad(d.getHours()) + ':' + pad(d.getMinutes());
+
+                            doc.pageSize = 'A4';
+                            doc.pageOrientation = 'portrait';
+                            doc.pageMargins = [M, 36, M, 45];
+                            doc.defaultStyle.fontSize = 8;
+                            doc.content = [
+                                { text: 'PT. PRIMA LAYANAN NIAGA SUKU CADANG (PLNSC)', margin: [0, 0, 0, 12] },
+                                { text: 'DAFTAR PESERTA MAGANG DI PT PLN SUKU CADANG', bold: true, fontSize: 10, alignment: 'center', margin: [0, 0, 0, 10] },
+                                { text: 'Total Peserta: ' + (src.length - 1), margin: [0, 0, 0, 6] },
+                                {
+                                    table: { headerRows: 1, widths: widths, body: body },
+                                    layout: {
+                                        hLineWidth: function() { return 0.5; },
+                                        vLineWidth: function() { return 0.5; },
+                                        hLineColor: function() { return '#000000'; },
+                                        vLineColor: function() { return '#000000'; },
+                                        paddingTop: function() { return 2; },
+                                        paddingBottom: function() { return 2; },
+                                        paddingLeft: function() { return 4.5; },
+                                        paddingRight: function() { return 4.5; }
+                                    }
+                                },
+                                {
+                                    text: 'Dokumen ini dicetak otomatis oleh Sistem Pengelolaan Magang PT PLNSC pada ' + printed,
+                                    italics: true, fontSize: 7, color: '#595959', margin: [0, 10, 0, 0]
+                                }
+                            ];
+                            doc.footer = function(page) {
+                                return { text: 'Halaman ' + page, alignment: 'center', fontSize: 7, color: '#7f7f7f' };
                             };
                         }
                     }
                 ]
+            });
+
+            // Ekspor Word: kirim id baris yang tampil (sesuai pencarian/filter/urutan) dan kolom aktif ke server
+            var colKeys = ['name', 'major', 'period', 'division', 'status'];
+            $('#pm-export-word').on('click', function() {
+                var $f = $('#pm-word-form');
+                $f.find('input[name]').not('[name=_token]').remove();
+                table.rows({ search: 'applied', order: 'applied' }).nodes().each(function(tr) {
+                    $f.append($('<input type="hidden" name="ids[]">').val($(tr).data('id')));
+                });
+                exportedCols().forEach(function(c) {
+                    $f.append($('<input type="hidden" name="cols[]">').val(colKeys[c]));
+                });
+                $f.trigger('submit');
             });
 
             // Ekspor: 0 = salin, 1 = Excel, 2 = PDF

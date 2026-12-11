@@ -1,7 +1,7 @@
 @php($isMentor = auth()->user()->isMentor())
       <!-- ========== Left Sidebar Start ========== -->
       <div class="left side-menu">
-          <div class="slimscroll-menu" id="remove-scroll">
+          <div class="sidebar-scroll" id="remove-scroll">
 
               <!--- Sidemenu -->
               <div id="sidebar-menu">
@@ -15,12 +15,12 @@
                               <i class="ti-home"></i> <span> {{ __('global.dashboard') }} </span>
                           </a>
                       </li>
-                      <li class="">
+                      {{-- <li class="">
                           <a href="{{ route('directory.index') }}"
                               class="waves-effect {{ request()->is('direktori') || request()->is('direktori/*') ? 'mm active' : '' }}">
                               <i class="ti-id-badge"></i> <span> Direktori Peserta </span>
                           </a>
-                      </li>
+                      </li> --}}
                       <li class="">
                           <a href="/users"
                               class="waves-effect {{ request()->is('users') || request()->is('users/*') ? 'mm active' : '' }}">
@@ -140,3 +140,18 @@
 
       </div>
       <!-- Left Sidebar End -->
+<script>
+    // Tutup sidebar (mobile) saat area gelap/overlay diketuk atau menu dipilih.
+    document.addEventListener('DOMContentLoaded', function () {
+        var small = function () { return window.innerWidth < 992; };
+        var wrap = document.getElementById('wrapper');
+        if (wrap) wrap.addEventListener('click', function (e) {
+            if (e.target === wrap && small()) document.body.classList.add('enlarged');
+        });
+        document.querySelectorAll('#side-menu a[href]').forEach(function (a) {
+            a.addEventListener('click', function () {
+                if (small() && !a.nextElementSibling) document.body.classList.add('enlarged');
+            });
+        });
+    });
+</script>

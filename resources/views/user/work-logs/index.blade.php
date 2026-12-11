@@ -2,7 +2,7 @@
 
 @section('css')
     <link href="{{ URL::asset('css/cerah-portal.css') }}?v=2" rel="stylesheet" type="text/css" />
-    <link href="{{ URL::asset('css/work-log.css') }}?v=21" rel="stylesheet" type="text/css" />
+    <link href="{{ URL::asset('css/work-log.css') }}?v=31" rel="stylesheet" type="text/css" />
 @endsection
 
 @section('content')
@@ -21,7 +21,7 @@
                     <i class="mdi mdi-account-clock-outline"></i> Daftar permintaan
                     @if ($pendingCount) <span class="wl-count">{{ $pendingCount }}</span> @endif
                 </button>
-                <a href="{{ route('user.work-logs.create', ['type' => $type]) }}" class="wl-btn wl-btn--primary"><i class="mdi mdi-plus"></i> {{ $type === 'daily' ? 'Tambah tugas harian' : 'Tambah tugas proyek' }}</a>
+                <a href="{{ route('user.work-logs.create', ['type' => $type] + ($type === 'daily' ? ['kind' => $kind === 'all' ? 'record' : $kind] : [])) }}" class="wl-btn wl-btn--primary"><i class="mdi mdi-plus"></i> {{ $type === 'daily' ? 'Tambah tugas harian' : 'Tambah tugas proyek' }}</a>
             </div>
         </div>
 
@@ -36,9 +36,10 @@
             </div>
             <input type="hidden" name="status" value="{{ $status }}">
             <input type="hidden" name="type" value="{{ $type }}">
+            @if ($type === 'daily') <input type="hidden" name="kind" value="{{ $kind }}"> @endif
             <div class="wl-f" style="flex: 0 0 auto; display: flex; gap: 8px;">
                 <button type="submit" class="wl-btn wl-btn--primary">Cari</button>
-                <a href="{{ route('user.work-logs.index', ['type' => $type]) }}" class="wl-btn">Reset</a>
+                <a href="{{ route('user.work-logs.index', ['type' => $type] + ($type === 'daily' ? ['kind' => $kind] : [])) }}" class="wl-btn">Reset</a>
             </div>
         </form>
 
@@ -51,9 +52,13 @@
                 <i class="mdi mdi-calendar-check-outline"></i> Tugas Harian <small>{{ $typeCounts['daily'] }}</small></a>
         </div>
 
+        @if ($type === 'daily')
+            @include('includes.work-kind-tabs', ['route' => 'user.work-logs.index', 'tq' => $tq, 'kind' => $kind, 'kindCounts' => $kindCounts])
+        @endif
+
         {{-- Tab status --}}
         <div class="wl-stats">
-            @php($q = array_filter(['month' => $month, 'q' => $search]) + ['type' => $type])
+            @php($q = array_filter(['month' => $month, 'q' => $search]) + ['type' => $type] + ($type === 'daily' ? ['kind' => $kind] : []))
             <a class="wl-stat {{ $status === '' ? 'is-active' : '' }}" href="{{ route('user.work-logs.index', $q) }}">
                 <b>{{ array_sum($stats) }}</b><span>Semua tugas</span></a>
             <a class="wl-stat {{ $status === 'sudah' ? 'is-active' : '' }}" href="{{ route('user.work-logs.index', $q + ['status' => 'sudah']) }}">
@@ -261,7 +266,7 @@
 @endsection
 
 @section('script')
-    <script src="{{ URL::asset('js/work-log.js') }}?v=11"></script>
+    <script src="{{ URL::asset('js/work-log.js') }}?v=21"></script>
     <script>
         (function () {
             var form = document.getElementById('wl-export-form');

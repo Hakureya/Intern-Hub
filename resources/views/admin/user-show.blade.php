@@ -84,6 +84,11 @@
 @endsection
 
 @section('button')
+    @unless (auth()->user()->isMentor())
+        <a href="{{ route('users.edit', $user->name) }}" class="btn btn-primary btn-sm btn-flat mr-1">
+            <i class="mdi mdi-pencil mr-2"></i>Edit Informasi
+        </a>
+    @endunless
     <a href="{{ route('users.index') }}" class="btn btn-secondary btn-sm btn-flat">
         <i class="mdi mdi-arrow-left mr-2"></i>Kembali
     </a>

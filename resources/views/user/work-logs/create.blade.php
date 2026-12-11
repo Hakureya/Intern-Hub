@@ -1,10 +1,12 @@
 @extends('layouts.master-blank')
 
 @php($isEdit = !is_null($task))
+@php($kind = $kind ?? 'record')
+@php($childrenInit = $isEdit ? (bool) $task->has_children : (string) old('has_children', $kind === 'children' ? '1' : '0') === '1')
 
 @section('css')
     <link href="{{ URL::asset('css/cerah-portal.css') }}?v=2" rel="stylesheet" type="text/css" />
-    <link href="{{ URL::asset('css/work-log.css') }}?v=19" rel="stylesheet" type="text/css" />
+    <link href="{{ URL::asset('css/work-log.css') }}?v=31" rel="stylesheet" type="text/css" />
 @endsection
 
 @section('content')
@@ -32,7 +34,7 @@
                 @if ($type === 'daily')
                     @php($me = auth()->user())
                     @include('includes.work-daily-fields', [
-                        'task' => $task, 'isEdit' => $isEdit, 'categoryGroups' => ['-' => $categories], 'categoryRequired' => false,
+                        'task' => $task, 'isEdit' => $isEdit, 'categoryGroups' => ['-' => $categories], 'categoryRequired' => false, 'kind' => $kind,
                         'startLimit' => $me->internship_start_date ? \Carbon\Carbon::parse($me->internship_start_date) : null,
                     ])
                 @else
@@ -66,12 +68,12 @@
                         <div class="wl-field">
                             <label class="wl-label" for="end_date">Tanggal selesai <span class="req">*</span></label>
                             <input type="date" id="end_date" name="end_date" class="wl-input" required data-wl-date-end
-                                max="{{ now()->toDateString() }}"
                                 min="{{ old('start_date', $defaultStart) }}"
                                 value="{{ old('end_date', $defaultEnd) }}">
                             @error('end_date') <div class="wl-error">{{ $message }}</div> @enderror
+                            <div class="wl-end-note" data-wl-end-note data-today="{{ now()->toDateString() }}" hidden><i class="mdi mdi-clock-alert-outline"></i> Tanggal selesai setelah hari ini menjadi tenggat tugas.</div>
                         </div>
-                        <div class="wl-hint full" style="grid-column: 1 / -1; margin-top: -6px;">Pilih rentang tanggal saat pekerjaan ini dikerjakan. Pekerjaan beberapa hari lalu juga bisa dicatat; jika hanya satu hari, isi kedua tanggal sama.</div>
+                        <div class="wl-hint full" style="grid-column: 1 / -1; margin-top: -6px;">Tanggal mulai otomatis hari ini dan bisa diubah ke tanggal sebelumnya. Jika tanggal selesai diatur setelah hari ini, tanggal itu menjadi tenggat dan tugas diajukan setelah selesai dikerjakan.</div>
                     </div>
                 @endif
 
@@ -80,45 +82,13 @@
                 @if ($isEdit)
                     <div class="wl-note">Setiap perubahan mengembalikan status menjadi <b>Belum</b>. Lampiran yang sudah ada tetap tersimpan;
                         kelola lampiran dan ajukan tandai selesai lagi dari halaman detail.</div>
-                @else
-                    {{-- Blok PHP biasa (bukan direktif multi-baris) agar tidak bentrok dengan direktif php satu baris di file ini. --}}
-                    <?php
-                        $oldLinks = [];
-                        foreach ((array) old('link_urls', []) as $i => $u) {
-                            if ($u) { $oldLinks[] = ['url' => $u, 'label' => old('link_labels.' . $i)]; }
-                        }
-                    ?>
-                    <div class="wl-field" data-wl-attach data-wl-attach-modal="#wl-link-modal"
-                        data-wl-link-name="link_urls" data-wl-label-name="link_labels"
-                        data-wl-links="{{ json_encode($oldLinks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}">
-                        <label class="wl-label">Lampiran bukti pengerjaan <small>(opsional)</small></label>
-                        <div class="wl-attach">
-                            <div class="wl-menu-wrap">
-                                <button type="button" class="wl-attach-btn" data-wl-menu>
-                                    <i class="mdi mdi-paperclip"></i> Lampirkan <i class="mdi mdi-chevron-down"></i>
-                                </button>
-                                <div class="wl-menu wl-menu--left">
-                                    <button type="button" data-wl-open="#wl-link-modal"><i class="mdi mdi-link-variant"></i> Tautan</button>
-                                    <hr>
-                                    <button type="button" data-wl-upload="#files"><i class="mdi mdi-paperclip"></i> Unggah dari perangkat</button>
-                                </div>
-                            </div>
-                        </div>
-                        <input type="file" id="files" name="files[]" multiple hidden data-wl-attach-files>
-                        <div data-wl-attach-out hidden></div>
-                        <div class="wl-attach-list" data-wl-attach-list></div>
-                        <div class="wl-hint">Boleh lebih dari satu file (jpg, png, pdf, doc, xls, ppt, zip, maksimal 10 MB per file) dan lebih dari satu tautan.
-                            @if ($errors->any()) File perlu dipilih ulang. @endif</div>
-                        @if ($errors->has('files') || $errors->has('files.*') || $errors->has('link_url') || $errors->has('link_urls') || $errors->has('link_urls.*'))
-                            @foreach (collect($errors->get('files'))->merge(collect($errors->get('files.*'))->flatten())->merge($errors->get('link_url'))->merge($errors->get('link_urls'))->merge(collect($errors->get('link_urls.*'))->flatten())->unique() as $msg)
-                                <div class="wl-error">{{ $msg }}</div>
-                            @endforeach
-                        @endif
-                    </div>
                 @endif
 
+                {{-- Lampiran referensi tugas, lampiran hasil pengerjaan, dan wajib melampirkan bukti (sama dengan form mentor). --}}
+                @include('includes.work-attach-fields', ['isEdit' => $isEdit, 'requireDefault' => $isEdit ? ($task->require_attachment ? '1' : '0') : '0'])
+
                 @if (!$isEdit)
-                <div @if ($type === 'daily') data-children-only @if (old('has_children') !== '1') hidden @endif @endif>
+                <div @if ($type === 'daily') data-children-only @if (! $childrenInit) hidden @endif @endif>
                     <hr class="wl-divider">
                     <div class="wl-section-head">
                         <div>
@@ -155,39 +125,15 @@
             <div style="display: flex; gap: 10px; justify-content: flex-end;">
                 <a href="{{ $isEdit ? route('user.work-logs.show', $task) : route('user.work-logs.index', ['type' => $type]) }}" class="wl-btn">Batal</a>
                 <button type="submit" class="wl-btn wl-btn--primary"
-                    @if (!$isEdit && $type === 'daily') data-submit-label data-label-children="Buat tugas" data-label-record="Kirim untuk disetujui" @endif>{{ $isEdit ? 'Simpan perubahan' : ($type === 'daily' && old('has_children') === '1' ? 'Buat tugas' : 'Kirim untuk disetujui') }}</button>
+                    @if (!$isEdit && $type === 'daily') data-submit-label data-label-children="Buat tugas" data-label-record="Kirim untuk disetujui" @endif
+                    @if (!$isEdit && $type !== 'daily') data-project-submit data-label-future="Buat tugas" data-label-past="Kirim untuk disetujui" @endif>{{ $isEdit ? 'Simpan perubahan' : ($type === 'daily' ? ($childrenInit ? 'Buat tugas' : 'Kirim untuk disetujui') : 'Kirim untuk disetujui') }}</button>
             </div>
         </form>
     </div>
 </div>
 
-@unless ($isEdit)
-    {{-- Modal tautan (di luar form agar tidak ada form bersarang); nilainya disalin ke input tersembunyi lalu dikirim bersama form. --}}
-    <div class="wl-modal wl" id="wl-link-modal">
-        <div class="wl-modal-box" style="width: min(480px, 100%);">
-            <div class="wl-modal-head">
-                <h5>Tambah tautan</h5>
-                <button type="button" class="wl-modal-x" data-wl-close aria-label="Tutup">&times;</button>
-            </div>
-            <div class="wl-modal-body">
-                <div class="wl-field">
-                    <label class="wl-label" for="wl-modal-url">Alamat tautan <span class="req">*</span></label>
-                    <input type="url" id="wl-modal-url" class="wl-input" maxlength="500" placeholder="https://..." data-wl-modal-url>
-                </div>
-                <div class="wl-field">
-                    <label class="wl-label" for="wl-modal-label">Nama tampilan <small>(opsional)</small></label>
-                    <input type="text" id="wl-modal-label" class="wl-input" maxlength="120" data-wl-modal-label>
-                </div>
-                <div style="display: flex; gap: 8px; justify-content: flex-end;">
-                    <button type="button" class="wl-btn" data-wl-close>Batal</button>
-                    <button type="button" class="wl-btn wl-btn--primary" data-wl-modal-add>Tambahkan</button>
-                </div>
-            </div>
-        </div>
-    </div>
-@endunless
 @endsection
 
 @section('script')
-    <script src="{{ URL::asset('js/work-log.js') }}?v=11"></script>
+    <script src="{{ URL::asset('js/work-log.js') }}?v=21"></script>
 @endsection

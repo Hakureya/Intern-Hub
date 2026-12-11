@@ -61,6 +61,55 @@ class WorkLogReport
      * Tiap item: ... + date (Y-m-d), quantity, notes = [['date' => Y-m-d, 'text' => string, 'qty' => ?int], ...].
      * Filter kategori hanya berlaku untuk tugas harian; tugas proyek selalu ikut.
      */
+    /**
+     * Kategori tugas harian yang pernah diselesaikan, per peserta: [user_id => [kategori, ...]].
+     * Tugas tanpa kategori memakai NO_CATEGORY.
+     */
+    public static function usedCategoriesMap(array $userIds): array
+    {
+        if (! $userIds) {
+            return [];
+        }
+
+        $assignees = WorkTaskAssignee::with('task')
+            ->whereIn('user_id', $userIds)
+            ->where('status', WorkTaskAssignee::SUDAH)
+            ->whereHas('task', function ($q) {
+                $q->where('type', 'daily');
+            })
+            ->get();
+
+        $map = [];
+        foreach ($assignees as $a) {
+            $name = trim((string) optional($a->task)->category);
+            $map[$a->user_id][$name !== '' ? $name : self::NO_CATEGORY] = true;
+        }
+
+        return array_map('array_keys', $map);
+    }
+
+    /** Gabungan kategori dari usedCategoriesMap(): urut abjad, NO_CATEGORY di akhir. */
+    public static function categoryCatalog(array $map): array
+    {
+        $all = [];
+        foreach ($map as $cats) {
+            foreach ($cats as $c) {
+                $all[$c] = true;
+            }
+        }
+
+        $names = array_values(array_filter(array_keys($all), function ($c) {
+            return $c !== self::NO_CATEGORY;
+        }));
+        usort($names, 'strcasecmp');
+
+        if (isset($all[self::NO_CATEGORY])) {
+            $names[] = self::NO_CATEGORY;
+        }
+
+        return $names;
+    }
+
     public static function collect(User $user, array $types, array $categories): array
     {
         $assignees = WorkTaskAssignee::with(['task'])
@@ -85,6 +134,24 @@ class WorkLogReport
                 continue;
             }
 
+            // Rekan satu proyek / satu tugas: peserta lain yang ikut mengerjakan tugas ini (yang dibatalkan tidak dihitung).
+            // Pencatatan tugas harian (tanpa turunan) dikerjakan satu orang sehingga tidak punya rekan.
+            $partners = [];
+            $partnerNames = [];
+            if ($task->type === 'project' || $task->has_children) {
+                $others = WorkTaskAssignee::with('user')
+                    ->where('work_task_id', $task->id)
+                    ->where('user_id', '!=', $user->id)
+                    ->where('status', '!=', WorkTaskAssignee::BATAL)
+                    ->orderBy('id')->get();
+                foreach ($others as $o) {
+                    if ($o->user && trim((string) $o->user->name) !== '') {
+                        $partners[(int) $o->user_id] = trim($o->user->name);
+                    }
+                }
+                $partnerNames = array_values($partners);
+            }
+
             $base = [
                 'task_id' => $task->id,
                 'code' => (string) $task->code,
@@ -93,13 +160,28 @@ class WorkLogReport
                 'description' => trim((string) $task->description),
                 'category' => $category !== '' ? $category : null,
                 'unit' => trim((string) $task->quantity_unit),
+                'partners' => $partnerNames,
             ];
 
             $entries = WorkTaskProgress::where('work_task_id', $task->id)
                 ->where('user_id', $user->id)
                 ->orderBy('entry_date')->orderBy('id')->get();
 
+            // Catatan yang ditulis rekan pada tugas yang sama: [['date' => Y-m-d, 'text' => string, 'by' => nama], ...]
+            $partnerNotes = [];
+            if ($partners) {
+                $partnerEntries = WorkTaskProgress::where('work_task_id', $task->id)
+                    ->whereIn('user_id', array_keys($partners))
+                    ->orderBy('entry_date')->orderBy('id')->get();
+                foreach ($partnerEntries as $e) {
+                    if (trim((string) $e->note) !== '') {
+                        $partnerNotes[] = ['date' => $e->entry_date->toDateString(), 'text' => trim((string) $e->note), 'by' => $partners[(int) $e->user_id]];
+                    }
+                }
+            }
+
             if ($task->has_children) {
+                $taskItems = [];
                 foreach ($entries->groupBy(function ($e) {
                     return $e->entry_date->toDateString();
                 }) as $date => $list) {
@@ -111,7 +193,25 @@ class WorkLogReport
                         }
                     }
 
-                    $items[] = $base + ['date' => $date, 'quantity' => $qty, 'notes' => $notes];
+                    $taskItems[] = $base + ['date' => $date, 'quantity' => $qty, 'notes' => $notes, 'partner_notes' => []];
+                }
+
+                // Catatan rekan ditempel pada hari kerja peserta yang terdekat sebelum (atau sama dengan) tanggal catatan,
+                // atau hari kerja pertama bila catatan rekan lebih awal; tanggal asli catatan tetap tampil di dokumen.
+                if ($taskItems) {
+                    foreach ($partnerNotes as $pn) {
+                        $target = 0;
+                        foreach ($taskItems as $idx => $ti) {
+                            if ($ti['date'] <= $pn['date']) {
+                                $target = $idx;
+                            }
+                        }
+                        $taskItems[$target]['partner_notes'][] = $pn;
+                    }
+                }
+
+                foreach ($taskItems as $ti) {
+                    $items[] = $ti;
                 }
 
                 continue;
@@ -127,7 +227,7 @@ class WorkLogReport
                 }
             }
 
-            $items[] = $base + ['date' => $day->toDateString(), 'quantity' => $task->quantity, 'notes' => $notes];
+            $items[] = $base + ['date' => $day->toDateString(), 'quantity' => $task->quantity, 'notes' => $notes, 'partner_notes' => $partnerNotes];
         }
 
         return $items;
@@ -185,6 +285,7 @@ class WorkLogReport
                 $m['quantity'] = ($m['quantity'] ?? 0) + (int) $it['quantity'];
             }
             $m['notes'] = array_merge($m['notes'], $it['notes']);
+            $m['partner_notes'] = array_merge($m['partner_notes'] ?? [], $it['partner_notes'] ?? []);
             if ($it['date'] < $m['date']) {
                 $m['date'] = $it['date'];
             }
@@ -193,6 +294,10 @@ class WorkLogReport
         $out = array_values($out);
         foreach ($out as $i => $o) {
             usort($o['notes'], function ($a, $b) {
+                return strcmp($a['date'], $b['date']);
+            });
+            $o['partner_notes'] = $o['partner_notes'] ?? [];
+            usort($o['partner_notes'], function ($a, $b) {
                 return strcmp($a['date'], $b['date']);
             });
             $out[$i] = $o;
@@ -218,12 +323,31 @@ class WorkLogReport
             if ($it['description'] !== '') {
                 $p[] = ['text' => mb_strimwidth($it['description'], 0, 300, '…'), 'sz' => 15, 'indent' => 280];
             }
+
+            // Rekan satu proyek (tugas proyek) atau satu tugas (tugas harian dengan turunan), dicetak miring.
+            if (! empty($it['partners'])) {
+                $label = $it['type'] === 'project' ? 'Rekan satu proyek: ' : 'Rekan satu tugas: ';
+                $p[] = ['text' => $label . implode(', ', $it['partners']), 'i' => true, 'sz' => 14, 'color' => '595959', 'indent' => 280, 'before' => 20];
+            }
+
+            // Catatan peserta sendiri dan catatan rekan digabung menurut tanggal; catatan rekan miring dan diberi nama penulisnya.
+            $lines = [];
             foreach ($it['notes'] as $n) {
                 $line = '• ' . Carbon::createFromFormat('!Y-m-d', $n['date'])->format('d/m/Y') . ': ' . mb_strimwidth($n['text'], 0, 300, '…');
                 if ($n['qty'] !== null) {
                     $line .= ' (Output: ' . self::qtyText($n['qty'], $it['unit']) . ')';
                 }
-                $p[] = ['text' => $line, 'sz' => 14, 'color' => '404040', 'indent' => 440, 'hanging' => 160];
+                $lines[] = ['date' => $n['date'], 'own' => true, 'p' => ['text' => $line, 'sz' => 14, 'color' => '404040', 'indent' => 440, 'hanging' => 160]];
+            }
+            foreach ($it['partner_notes'] ?? [] as $n) {
+                $line = '• ' . Carbon::createFromFormat('!Y-m-d', $n['date'])->format('d/m/Y') . ': ' . mb_strimwidth($n['text'], 0, 300, '…') . ' — oleh ' . $n['by'];
+                $lines[] = ['date' => $n['date'], 'own' => false, 'p' => ['text' => $line, 'i' => true, 'sz' => 14, 'color' => '404040', 'indent' => 440, 'hanging' => 160]];
+            }
+            usort($lines, function ($a, $b) {
+                return [$a['date'], $a['own'] ? 0 : 1] <=> [$b['date'], $b['own'] ? 0 : 1];
+            });
+            foreach ($lines as $l) {
+                $p[] = $l['p'];
             }
         }
 
@@ -401,7 +525,7 @@ class WorkLogReport
                     unset($row);
                 }
 
-                $rows = [['header' => true, 'cells' => ['Kategori', 'Jumlah Aktivitas', 'Total Total selesai', 'Satuan']]];
+                $rows = [['header' => true, 'cells' => ['Kategori', 'Jumlah Aktivitas', 'Total selesai', 'Satuan']]];
                 foreach (self::sortCategories(array_keys($recap)) as $cat) {
                     foreach ($recap[$cat] as $unit => $r) {
                         $rows[] = ['cells' => [

@@ -64,7 +64,7 @@
                         @endif
                         @if ($task->canRemoveProgressBy($pgMe, $e))
                             <form method="POST" action="{{ route('work-logs.progress.destroy', [$task, $e]) }}" class="wl-tl-del"
-                                onsubmit="return confirm('Hapus {{ $pgChildren ? 'turunan' : 'catatan' }} ini?');">
+                                data-confirm="Hapus {{ $pgChildren ? 'turunan' : 'catatan' }} ini?" data-confirm-title="Hapus {{ $pgChildren ? 'turunan' : 'catatan' }}?" data-confirm-ok="Ya, hapus" data-confirm-tone="danger">
                                 @csrf @method('DELETE')
                                 <button type="submit" class="wl-tl-del-btn" title="Hapus"><i class="mdi mdi-close"></i></button>
                             </form>

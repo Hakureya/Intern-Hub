@@ -33,7 +33,7 @@
 </style>
 <link href="{{ URL::asset('assets/css/icons.css') }}?v=mdi7447" rel="stylesheet" type="text/css" />
 <link href="{{ URL::asset('assets/css/style.css') }}?v=mdi7447" rel="stylesheet" type="text/css" />
-<link href="{{ URL::asset('assets/css/mobile-overrides.css') }}" rel="stylesheet" type="text/css" />
+<link href="{{ URL::asset('assets/css/mobile-overrides.css') }}?v=2" rel="stylesheet" type="text/css" />
 
 <!-- Cerah theme: font + design system -->
 <link rel="preconnect" href="https://fonts.googleapis.com">

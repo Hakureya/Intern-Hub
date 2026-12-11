@@ -2,7 +2,7 @@
 
 @section('css')
     <link href="{{ URL::asset('css/cerah-portal.css') }}?v=2" rel="stylesheet" type="text/css" />
-    <link href="{{ URL::asset('css/work-log.css') }}?v=20" rel="stylesheet" type="text/css" />
+    <link href="{{ URL::asset('css/work-log.css') }}?v=31" rel="stylesheet" type="text/css" />
     <link href="{{ URL::asset('css/work-chat.css') }}?v=3" rel="stylesheet" type="text/css" />
 @endsection
 
@@ -56,7 +56,7 @@
                 <dd>{{ $task->code }}</dd>
                 @if ($task->isDaily())
                     <dt>Jenis tugas</dt>
-                    <dd>{{ $task->has_children ? 'Tugas dengan turunan' : 'Pencatatan' }}</dd>
+                    <dd>{{ $task->kindLabel() }}</dd>
                     @if ($task->has_children)
                         <dt>Mulai</dt>
                         <dd>{{ $task->workedDate()->locale('id')->translatedFormat('l, d F Y') }}</dd>
@@ -351,6 +351,6 @@
 @endsection
 
 @section('script')
-    <script src="{{ URL::asset('js/work-log.js') }}?v=11"></script>
+    <script src="{{ URL::asset('js/work-log.js') }}?v=21"></script>
     <script src="{{ URL::asset('js/work-chat.js') }}?v=4"></script>
 @endsection

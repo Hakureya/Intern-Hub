@@ -1,7 +1,7 @@
 @extends('layouts.viewer')
 
 @section('css')
-    <link href="{{ URL::asset('css/work-log.css') }}?v=20" rel="stylesheet" type="text/css" />
+    <link href="{{ URL::asset('css/work-log.css') }}?v=31" rel="stylesheet" type="text/css" />
 @endsection
 
 @section('content')
@@ -26,7 +26,7 @@
                     <dd>{{ $task->code }}</dd>
                     @if ($task->isDaily())
                         <dt>Jenis tugas</dt>
-                    <dd>{{ $task->has_children ? 'Tugas dengan turunan' : 'Pencatatan' }}</dd>
+                    <dd>{{ $task->kindLabel() }}</dd>
                     @if ($task->has_children)
                         <dt>Mulai</dt>
                         <dd>{{ $task->workedDate()->locale('id')->translatedFormat('l, d F Y') }}</dd>

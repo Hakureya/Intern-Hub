@@ -56,7 +56,9 @@
 
     function render(job) {
         var o = job.o;
-        var isConfirm = o.type === 'confirm';
+        var isPrompt = o.type === 'prompt';
+        var isConfirm = o.type === 'confirm' || isPrompt;
+        var cancelValue = isPrompt ? null : (isConfirm ? false : true);
         var level = normalizeLevel(o.level, isConfirm ? 'question' : 'info');
         var tone = o.danger ? 'danger' : level;
         var title = o.title != null && o.title !== '' ? o.title : TITLES[level];
@@ -70,6 +72,7 @@
             '<div class="csd-icon"><svg viewBox="0 0 52 52" aria-hidden="true">' + ICONS[o.danger ? 'warning' : level] + '</svg></div>' +
             '<h3 class="csd-title" id="' + id + '-t">' + esc(title) + '</h3>' +
             (o.message ? '<p class="csd-msg" id="' + id + '-m">' + esc(o.message) + '</p>' : '') +
+            (isPrompt ? '<input type="text" class="csd-input" data-csd="input" autocomplete="off" maxlength="' + (o.maxLength || 150) + '" placeholder="' + esc(o.placeholder || '') + '" value="' + esc(o.value || '') + '">' : '') +
             '<div class="csd-actions">' +
             (isConfirm ? '<button type="button" class="csd-btn csd-btn--ghost" data-csd="cancel">' + esc(o.cancelText || 'Batal') + '</button>' : '') +
             '<button type="button" class="csd-btn csd-btn--primary" data-csd="ok">' + esc(o.confirmText || (isConfirm ? 'Ya' : 'Oke')) + '</button>' +
@@ -79,6 +82,8 @@
 
         var box = backdrop.firstChild;
         var okBtn = backdrop.querySelector('[data-csd="ok"]');
+        var inputEl = backdrop.querySelector('[data-csd="input"]');
+        function okValue() { return isPrompt ? inputEl.value : true; }
         var timeout = null;
         var remaining = o.timer > 0 ? o.timer : 0;
         var startedAt = 0;
@@ -109,9 +114,12 @@
             if (e.key === 'Escape') {
                 e.preventDefault();
                 e.stopPropagation();
-                close(isConfirm ? false : true);
+                close(cancelValue);
+            } else if (e.key === 'Enter' && isPrompt && e.target === inputEl) {
+                e.preventDefault();
+                close(okValue());
             } else if (e.key === 'Tab') {
-                var f = backdrop.querySelectorAll('button');
+                var f = backdrop.querySelectorAll('button, input');
                 if (!f.length) { return; }
                 var first = f[0], last = f[f.length - 1];
                 if (e.shiftKey && d.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -121,8 +129,8 @@
 
         backdrop.addEventListener('click', function (e) {
             var action = e.target.getAttribute && e.target.getAttribute('data-csd');
-            if (action === 'ok') { close(true); }
-            else if (action === 'cancel' || e.target === backdrop) { close(isConfirm ? false : true); }
+            if (action === 'ok') { close(okValue()); }
+            else if (action === 'cancel' || e.target === backdrop) { close(cancelValue); }
         });
 
         // Timer berhenti saat kursor di atas dialog.
@@ -143,7 +151,7 @@
         current = job;
         d.body.appendChild(backdrop);
         d.addEventListener('keydown', onKey, true);
-        okBtn.focus();
+        if (inputEl) { inputEl.focus(); inputEl.select(); } else { okBtn.focus(); }
         startTimer();
     }
 
@@ -155,6 +163,43 @@
         return out;
     }
 
+
+    // ----- Toast (notifikasi ringan, tidak memblokir) -----
+    var toastBox = null;
+    function toast(o) {
+        var level = normalizeLevel(o.level, 'success');
+        var title = o.title != null && o.title !== '' ? o.title : TITLES[level];
+        var timer = o.timer == null ? 3000 : o.timer;
+        if (!d.body) { d.addEventListener('DOMContentLoaded', function () { toast(o); }); return null; }
+        if (!toastBox) {
+            toastBox = d.createElement('div');
+            toastBox.className = 'csd-toasts';
+            toastBox.setAttribute('role', 'status');
+            toastBox.setAttribute('aria-live', 'polite');
+            d.body.appendChild(toastBox);
+        }
+        var el = d.createElement('div');
+        el.className = 'csd-toast csd-' + level;
+        el.innerHTML =
+            '<div class="csd-toast-icon"><svg viewBox="0 0 52 52" aria-hidden="true">' + ICONS[level] + '</svg></div>' +
+            '<div class="csd-toast-body"><b>' + esc(title) + '</b>' + (o.message ? '<span>' + esc(o.message) + '</span>' : '') + '</div>' +
+            '<button type="button" class="csd-toast-x" aria-label="Tutup">&times;</button>' +
+            (timer > 0 ? '<div class="csd-timer"><i style="animation-duration:' + timer + 'ms"></i></div>' : '');
+        toastBox.appendChild(el);
+
+        var gone = false, t = null;
+        function dismiss() {
+            if (gone) { return; }
+            gone = true;
+            clearTimeout(t);
+            el.classList.add('csd-toast-out');
+            setTimeout(function () { if (el.parentNode) { el.parentNode.removeChild(el); } }, 220);
+        }
+        el.querySelector('.csd-toast-x').addEventListener('click', dismiss);
+        if (timer > 0) { t = setTimeout(dismiss, timer); }
+        return { close: dismiss };
+    }
+
     w.CSDialog = {
         alert: function (arg) {
             var o = toOptions(arg, 'alert', {});
@@ -162,6 +207,10 @@
             return show(o);
         },
         confirm: function (arg) { return show(toOptions(arg, 'confirm', {})); },
+        /** Pengganti prompt(): Promise<string|null> (null bila dibatalkan). */
+        prompt: function (arg) { return show(toOptions(arg, 'prompt', { level: 'question', confirmText: 'Simpan', cancelText: 'Batal' })); },
+        /** Notifikasi ringan tanpa memblokir halaman. */
+        toast: function (arg) { return toast(toOptions(arg, 'toast', {})); },
         success: function (message, title) { return w.CSDialog.alert({ level: 'success', title: title, message: message, timer: 2500 }); },
         error: function (message, title) { return w.CSDialog.alert({ level: 'error', title: title, message: message }); },
         warning: function (message, title) { return w.CSDialog.alert({ level: 'warning', title: title, message: message }); },

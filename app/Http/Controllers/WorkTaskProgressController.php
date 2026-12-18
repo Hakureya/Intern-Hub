@@ -7,7 +7,7 @@ use App\Support\TaskHistory;
 use App\Models\WorkTaskProgress;
 use Illuminate\Http\Request;
 
-/** Turunan tugas (tanggal pengerjaan + Total selesai) atau catatan progres bertahap. Satu tugas tetap satu ID. */
+/** Progres harian tugas (tanggal pengerjaan + Total selesai) atau catatan progres bertahap. Satu tugas tetap satu ID. */
 class WorkTaskProgressController extends Controller
 {
     public function store(Request $request, WorkTask $task)
@@ -15,7 +15,7 @@ class WorkTaskProgressController extends Controller
         $me = auth()->user();
         abort_unless($task->canAddProgressBy($me), 403);
 
-        // Tugas dengan turunan: tiap turunan = tanggal pengerjaan + Total selesai (wajib). Tugas lain: catatan teks saja.
+        // Tugas dengan progres harian: tiap progres harian = tanggal pengerjaan + Total selesai (wajib). Tugas lain: catatan teks saja.
         $children = (bool) $task->has_children;
 
         $data = $request->validate([
@@ -47,9 +47,9 @@ class WorkTaskProgressController extends Controller
         ]);
 
         // Masuk ke riwayat tugas (popup "Riwayat").
-        TaskHistory::record($task, $me, [TaskHistory::note($children ? 'Turunan tugas' : 'Catatan progres', 'Menambah: ' . $this->describe($task, $entry, $me))]);
+        TaskHistory::record($task, $me, [TaskHistory::note($children ? 'Progres Harian' : 'Catatan progres', 'Menambah: ' . $this->describe($task, $entry, $me))]);
 
-        flash()->success('Berhasil', $children ? 'Turunan tugas ditambahkan.' : 'Catatan progres ditambahkan.');
+        flash()->success('Berhasil', $children ? 'Progres harian ditambahkan.' : 'Catatan progres ditambahkan.');
 
         return back();
     }
@@ -61,18 +61,18 @@ class WorkTaskProgressController extends Controller
 
         $me = auth()->user();
         $progress->loadMissing('user');
-        $label = $task->has_children ? 'Turunan tugas' : 'Catatan progres';
+        $label = $task->has_children ? 'Progres Harian' : 'Catatan progres';
         $text = 'Menghapus: ' . $this->describe($task, $progress, $me);
 
         $progress->delete();
         TaskHistory::record($task, $me, [TaskHistory::note($label, $text)]);
 
-        flash()->success('Berhasil', $task->has_children ? 'Turunan tugas dihapus.' : 'Catatan progres dihapus.');
+        flash()->success('Berhasil', $task->has_children ? 'Progres harian dihapus.' : 'Catatan progres dihapus.');
 
         return back();
     }
 
-    /** Ringkasan satu turunan/catatan untuk riwayat: "25 Nov 2026 — 120 Bantex — "catatan" (milik Nama)". */
+    /** Ringkasan satu progres harian/catatan untuk riwayat: "25 Nov 2026 — 120 Bantex — "catatan" (milik Nama)". */
     private function describe(WorkTask $task, WorkTaskProgress $entry, $actor): string
     {
         $parts = [$entry->entry_date->locale('id')->translatedFormat('d M Y')];

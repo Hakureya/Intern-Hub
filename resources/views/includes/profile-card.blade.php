@@ -297,12 +297,12 @@
             <span>Tampilkan foto di kartu</span>
         </label>
         <input type="hidden" name="is_discoverable" value="0" form="{{ $formId }}">
-        <label class="pc-check">
+        {{-- <label class="pc-check">
             <input type="checkbox" name="is_discoverable" value="1" form="{{ $formId }}" id="pcDiscoverable"
                 {{ !empty($idCard['discoverable']) ? 'checked' : '' }}>
             <span>Izinkan peserta lain menemukan saya
                 <small>Jika dimatikan, kartumu tidak muncul di pencarian maupun Direktori Peserta.</small></span>
-        </label>
+        </label> --}}
     </div>
 
     <input type="file" id="pfcFile" name="profile_photo" form="{{ $formId }}" accept=".jpg,.jpeg,.png,.webp"

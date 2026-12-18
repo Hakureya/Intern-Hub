@@ -6,7 +6,7 @@
 @php($title = $isEdit ? 'Edit tugas harian' : 'Tambah tugas harian')
 
 @section('css')
-    <link href="{{ URL::asset('css/work-log.css') }}?v=31" rel="stylesheet" type="text/css" />
+    <link href="{{ URL::asset('css/work-log.css') }}?v=32" rel="stylesheet" type="text/css" />
 @endsection
 
 @section('breadcrumb')
@@ -25,7 +25,7 @@
         <div class="wl-head">
             <div>
                 <h2 class="wl-title">{{ $title }}</h2>
-                <p class="wl-sub">Isian sama seperti peserta. Pilih tab "Pencatatan tugas harian" untuk mencatat pekerjaan atas nama peserta (langsung selesai), atau "Tugas harian lanjutan" untuk pekerjaan yang dikerjakan beberapa hari.</p>
+                <p class="wl-sub">Isian sama seperti peserta. Pilih tab "Dicatat setelah selesai" untuk mencatat pekerjaan atas nama peserta (langsung selesai), atau "Dicatat bertahap" untuk pekerjaan yang dikerjakan beberapa hari.</p>
             </div>
         </div>
 
@@ -39,11 +39,7 @@
                     'task' => $task, 'isEdit' => $isEdit, 'categoryGroups' => $categoryGroups, 'categoryRequired' => true, 'startLimit' => null, 'kind' => $kind,
                 ])
 
-                <hr class="wl-divider">
-                {{-- Lampiran referensi, lampiran hasil pengerjaan, dan wajib bukti (pencatatan maupun lanjutan; sama dengan form peserta). --}}
-                @include('includes.work-attach-fields', ['isEdit' => $isEdit, 'requireDefault' => $isEdit ? ($task->require_attachment ? '1' : '0') : '0'])
-
-                {{-- Peserta: kartu. Pencatatan = pilih satu; dengan turunan = boleh banyak. --}}
+                {{-- Peserta: kartu. Pencatatan = pilih satu; dengan progres harian = boleh banyak. --}}
                 <hr class="wl-divider">
                 @if ($isEdit && ! $children)
                     <div class="wl-field">
@@ -56,7 +52,7 @@
                             <h3 class="wl-section-title" style="margin-bottom: 4px;">Pilih peserta magang <span class="req" style="color: var(--cs-rose)">*</span></h3>
                             <div class="wl-sub">
                                 <span data-record-only @if ($children) hidden @endif>Pilih satu peserta. Pekerjaan dicatat atas namanya dan langsung berstatus selesai.</span>
-                                <span data-children-only @if (! $children) hidden @endif>{{ $isEdit ? 'Centang untuk menambah peserta, hapus centang untuk mengeluarkan. Catatan progres (turunan) peserta yang dikeluarkan tetap tersimpan.' : 'Boleh lebih dari satu. Tiap peserta menambahkan turunannya sendiri, Total selesai dijumlahkan.' }}</span>
+                                <span data-children-only @if (! $children) hidden @endif>{{ $isEdit ? 'Centang untuk menambah peserta, hapus centang untuk mengeluarkan. Catatan progres (progres harian) peserta yang dikeluarkan tetap tersimpan.' : 'Boleh lebih dari satu. Tiap peserta mencatat progres hariannya sendiri, Total selesai dijumlahkan.' }}</span>
                             </div>
                         </div>
                         <span class="wl-pill-count" data-wl-count>0 dipilih</span>
@@ -82,6 +78,10 @@
                     @error('participants') <div class="wl-error">{{ $message }}</div> @enderror
                     @error('participants.*') <div class="wl-error">{{ $message }}</div> @enderror
                 @endif
+
+                {{-- Lampiran referensi, lampiran hasil pengerjaan, dan wajib bukti (pencatatan maupun lanjutan; sama dengan form peserta). --}}
+                <hr class="wl-divider">
+                @include('includes.work-attach-fields', ['isEdit' => $isEdit, 'requireDefault' => $isEdit ? ($task->require_attachment ? '1' : '0') : '0'])
             </div>
 
             <div style="display: flex; gap: 10px; justify-content: flex-end;">

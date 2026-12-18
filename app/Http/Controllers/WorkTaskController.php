@@ -47,7 +47,7 @@ class WorkTaskController extends Controller
             ->inMonth($month)
             ->where('work_tasks.type', $type)
             ->when($type === WorkTask::TYPE_DAILY, function ($q) use ($kind) {
-                $q->ofKind($kind); // tab: pencatatan tugas harian / tugas harian lanjutan
+                $q->ofKind($kind); // tab: dicatat setelah selesai / dicatat bertahap
             })
             ->when($search !== '', function ($q) use ($search) {
                 $q->search($search);
@@ -187,7 +187,7 @@ class WorkTaskController extends Controller
 
     /**
      * Tugas harian dari mentor/admin (sama seperti dari peserta, ditambah pemilihan peserta):
-     *  - dengan turunan : satu/lebih peserta; tanggal pengerjaan + Total selesai diisi per turunan di halaman detail.
+     *  - dengan progres harian : satu/lebih peserta; tanggal pengerjaan + Total selesai diisi per progres harian di halaman detail.
      *  - pencatatan     : atas nama satu peserta, dengan tanggal mulai, tanggal selesai, Total selesai (langsung selesai).
      */
     private function storeDaily(Request $request, User $viewer)
@@ -200,12 +200,12 @@ class WorkTaskController extends Controller
             'category' => 'required|string|max:40',
             'quantity_unit' => $children ? 'required|string|max:40' : 'nullable|string|max:40|required_with:quantity',
         ];
-        // Peserta dipilih lewat kartu: dengan turunan boleh banyak, pencatatan tepat satu.
+        // Peserta dipilih lewat kartu: dengan progres harian boleh banyak, pencatatan tepat satu.
         $rules['participants'] = $children ? 'required|array|min:1' : 'required|array|size:1';
         $rules['participants.*'] = 'integer';
         $rules += $this->attachFormRules();
         if ($children) {
-            // Tugas harian lanjutan: tenggat opsional. Pencatatan tugas harian tidak punya tenggat.
+            // Dicatat bertahap: tenggat opsional. Dicatat setelah selesai tidak punya tenggat.
             $rules += [
                 'deadline' => ['nullable', 'date', 'after_or_equal:today'],
                 'target_quantity' => 'nullable|integer|min:1|max:1000000',
@@ -219,13 +219,13 @@ class WorkTaskController extends Controller
         }
         $data = $request->validate($rules, $this->attachFormMessages() + [
             'category.required' => 'Pilih kategori.',
-            'quantity_unit.required' => 'Jenis satuan wajib diisi untuk tugas harian lanjutan.',
+            'quantity_unit.required' => 'Jenis satuan wajib diisi untuk tugas yang dicatat bertahap.',
             'quantity_unit.required_with' => 'Jenis satuan wajib diisi bila jumlah diisi.',
             'target_quantity.min' => 'Target minimal 1.',
             'deadline.after_or_equal' => 'Tenggat tidak boleh sebelum tanggal mulai tugas.',
             'participants.required' => 'Pilih minimal satu peserta magang.',
             'participants.min' => 'Pilih minimal satu peserta magang.',
-            'participants.size' => 'Pilih tepat satu peserta untuk pencatatan tugas harian.',
+            'participants.size' => 'Pilih tepat satu peserta untuk tugas yang dicatat setelah selesai.',
             'start_date.required' => 'Tanggal mulai wajib diisi.',
             'start_date.before_or_equal' => 'Tanggal mulai tidak boleh melewati hari ini.',
             'end_date.required' => 'Tanggal selesai wajib diisi.',
@@ -286,7 +286,7 @@ class WorkTaskController extends Controller
                 $created[] = WorkTaskAssignee::create([
                     'work_task_id' => $task->id,
                     'user_id' => $u->id,
-                    // Pencatatan oleh mentor langsung disetujui; tugas dengan turunan menunggu dikerjakan peserta.
+                    // Pencatatan oleh mentor langsung disetujui; tugas dengan progres harian menunggu dikerjakan peserta.
                     'status' => $children ? WorkTaskAssignee::BELUM : WorkTaskAssignee::SUDAH,
                     'submitted_at' => $children ? null : now(),
                     'reviewed_at' => $children ? null : now(),
@@ -299,7 +299,7 @@ class WorkTaskController extends Controller
         });
 
         if ($children) {
-            flash()->success('Berhasil', 'Tugas harian lanjutan dibuat untuk ' . count($ids) . ' peserta. Peserta menambahkan turunan dari halaman detail.');
+            flash()->success('Berhasil', 'Tugas harian (dicatat bertahap) dibuat untuk ' . count($ids) . ' peserta. Peserta mencatat progres harian dari halaman detail.');
 
             return redirect()->route('work-logs.show', $task);
         }
@@ -309,7 +309,7 @@ class WorkTaskController extends Controller
         return redirect()->route('work-logs.index', ['type' => WorkTask::TYPE_DAILY, 'month' => now()->format('Y-m')]);
     }
 
-    /** Ubah tugas harian buatan mentor/admin. Status & lampiran peserta tidak direset; jenis tugas (turunan/pencatatan) tetap. */
+    /** Ubah tugas harian buatan mentor/admin. Status & lampiran peserta tidak direset; jenis tugas (progres harian/pencatatan) tetap. */
     private function updateDaily(Request $request, WorkTask $task, User $viewer)
     {
         $children = (bool) $task->has_children;
@@ -337,7 +337,7 @@ class WorkTaskController extends Controller
         $data = $request->validate($rules, [
             'participants.required' => 'Pilih minimal satu peserta magang.',
             'participants.min' => 'Pilih minimal satu peserta magang.',
-            'quantity_unit.required' => 'Jenis satuan wajib diisi untuk tugas harian lanjutan.',
+            'quantity_unit.required' => 'Jenis satuan wajib diisi untuk tugas yang dicatat bertahap.',
             'quantity_unit.required_with' => 'Jenis satuan wajib diisi bila jumlah diisi.',
             'target_quantity.min' => 'Target minimal 1.',
             'deadline.after_or_equal' => 'Tenggat tidak boleh sebelum tanggal mulai tugas.',
@@ -401,7 +401,7 @@ class WorkTaskController extends Controller
             ];
         }
 
-        // Tugas dengan turunan: tambah / keluarkan peserta (progres peserta yang keluar tetap tersimpan).
+        // Tugas dengan progres harian: tambah / keluarkan peserta (progres peserta yang keluar tetap tersimpan).
         $removedPaths = [];
         if ($children) {
             [$peopleNote, $removedPaths] = $this->syncChildParticipants($task, $viewer, $data['participants']);
@@ -706,7 +706,7 @@ class WorkTaskController extends Controller
             'start_date' => 'required|date|before_or_equal:today',
             'end_date' => 'required|date|after_or_equal:start_date' . ($allowFutureEnd ? '' : '|before_or_equal:today'),
         ];
-        // Tugas dengan turunan: mentor/admin juga mengatur daftar peserta.
+        // Tugas dengan progres harian: mentor/admin juga mengatur daftar peserta.
         if ($task->has_children) {
             $rules['participants'] = 'required|array|min:1';
             $rules['participants.*'] = 'integer';
@@ -900,8 +900,8 @@ class WorkTaskController extends Controller
     }
 
     /**
-     * Sinkronkan daftar peserta tugas dengan turunan dari form edit (hanya mentor/admin).
-     * Mengeluarkan peserta TIDAK menghapus catatan progres (turunan) miliknya: progres tersimpan per pengguna
+     * Sinkronkan daftar peserta tugas dengan progres harian dari form edit (hanya mentor/admin).
+     * Mengeluarkan peserta TIDAK menghapus catatan progres (progres harian) miliknya: progres tersimpan per pengguna
      * sehingga Total selesai tetap utuh dan tampil kembali bila peserta ditambahkan lagi.
      * Mengembalikan [catatan riwayat (atau null), path file lampiran yang perlu dibersihkan].
      */

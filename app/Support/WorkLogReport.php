@@ -161,24 +161,19 @@ class WorkLogReport
                 'category' => $category !== '' ? $category : null,
                 'unit' => trim((string) $task->quantity_unit),
                 'partners' => $partnerNames,
+                // Rentang tanggal tugas (hanya tugas harian lanjutan), ditampilkan di bawah deskripsi.
+                'has_children' => (bool) $task->has_children,
+                'range' => $task->type === 'daily'
+                    ? [$task->workedDate()->toDateString(), optional($task->endDate())->toDateString()]
+                    : null,
             ];
 
             $entries = WorkTaskProgress::where('work_task_id', $task->id)
                 ->where('user_id', $user->id)
                 ->orderBy('entry_date')->orderBy('id')->get();
 
-            // Catatan yang ditulis rekan pada tugas yang sama: [['date' => Y-m-d, 'text' => string, 'by' => nama], ...]
+            // Catatan rekan tidak diexport: hanya catatan dan output milik sendiri.
             $partnerNotes = [];
-            if ($partners) {
-                $partnerEntries = WorkTaskProgress::where('work_task_id', $task->id)
-                    ->whereIn('user_id', array_keys($partners))
-                    ->orderBy('entry_date')->orderBy('id')->get();
-                foreach ($partnerEntries as $e) {
-                    if (trim((string) $e->note) !== '') {
-                        $partnerNotes[] = ['date' => $e->entry_date->toDateString(), 'text' => trim((string) $e->note), 'by' => $partners[(int) $e->user_id]];
-                    }
-                }
-            }
 
             if ($task->has_children) {
                 $taskItems = [];
@@ -188,7 +183,7 @@ class WorkLogReport
                     $qty = $list->whereNotNull('quantity')->isNotEmpty() ? (int) $list->sum('quantity') : null;
                     $notes = [];
                     foreach ($list as $e) {
-                        if (trim((string) $e->note) !== '') {
+                        if (trim((string) $e->note) !== '' || $e->quantity !== null) {
                             $notes[] = ['date' => $date, 'text' => trim((string) $e->note), 'qty' => $e->quantity !== null ? (int) $e->quantity : null];
                         }
                     }
@@ -227,7 +222,14 @@ class WorkLogReport
                 }
             }
 
-            $items[] = $base + ['date' => $day->toDateString(), 'quantity' => $task->quantity, 'notes' => $notes, 'partner_notes' => $partnerNotes];
+            // Output milik sendiri: pembuat tugas memakai jumlah tugas; rekan hanya memakai output dari catatan miliknya sendiri.
+            $ownQuantity = $task->quantity;
+            if ($task->type === 'daily' && (int) $task->created_by !== (int) $user->id) {
+                $sum = $entries->sum('quantity');
+                $ownQuantity = $sum > 0 ? (int) $sum : null;
+            }
+
+            $items[] = $base + ['date' => $day->toDateString(), 'quantity' => $ownQuantity, 'notes' => $notes, 'partner_notes' => $partnerNotes];
         }
 
         return $items;
@@ -324,6 +326,21 @@ class WorkLogReport
                 $p[] = ['text' => mb_strimwidth($it['description'], 0, 300, '…'), 'sz' => 15, 'indent' => 280];
             }
 
+            // Tugas harian lanjutan: periode (dari - hingga) dan total output sendiri.
+            if (! empty($it['range'])) {
+                $fmt = function ($d) {
+                    return Carbon::createFromFormat('!Y-m-d', $d)->format('d/m/Y');
+                };
+                $periode = $fmt($it['range'][0]) . ' – ' . ($it['range'][1] ? $fmt($it['range'][1]) : 'Tanpa tenggat');
+                $out = $it['quantity'] !== null ? self::qtyText($it['quantity'], $it['unit']) : '-';
+                if ($it['has_children'] ?? false) {
+                    $p[] = ['text' => 'Periode: ' . $periode . '  |  Output: ' . $out, 'sz' => 14, 'b' => true, 'color' => '404040', 'indent' => 280, 'before' => 20];
+                } else {
+                    // Pencatatan tugas harian: satu baris poin di bawah deskripsi.
+                    $p[] = ['text' => '• ' . $periode . ' (Output: ' . $out . ')', 'sz' => 14, 'color' => '404040', 'indent' => 440, 'hanging' => 160];
+                }
+            }
+
             // Rekan satu proyek (tugas proyek) atau satu tugas (tugas harian dengan turunan), dicetak miring.
             if (! empty($it['partners'])) {
                 $label = $it['type'] === 'project' ? 'Rekan satu proyek: ' : 'Rekan satu tugas: ';
@@ -333,9 +350,9 @@ class WorkLogReport
             // Catatan peserta sendiri dan catatan rekan digabung menurut tanggal; catatan rekan miring dan diberi nama penulisnya.
             $lines = [];
             foreach ($it['notes'] as $n) {
-                $line = '• ' . Carbon::createFromFormat('!Y-m-d', $n['date'])->format('d/m/Y') . ': ' . mb_strimwidth($n['text'], 0, 300, '…');
+                $line = '• ' . Carbon::createFromFormat('!Y-m-d', $n['date'])->format('d/m/Y') . ($n['text'] !== '' ? ': ' . mb_strimwidth($n['text'], 0, 300, '…') : '');
                 if ($n['qty'] !== null) {
-                    $line .= ' (Output: ' . self::qtyText($n['qty'], $it['unit']) . ')';
+                    $line .= ($n['text'] !== '' ? ' ' : ' ') . '(Output: ' . self::qtyText($n['qty'], $it['unit']) . ')';
                 }
                 $lines[] = ['date' => $n['date'], 'own' => true, 'p' => ['text' => $line, 'sz' => 14, 'color' => '404040', 'indent' => 440, 'hanging' => 160]];
             }
@@ -406,7 +423,7 @@ class WorkLogReport
      */
     public static function render(array $meta, array $items, string $path): void
     {
-        $doc = new DocxBuilder('Roboto', 16);
+        $doc = (new DocxBuilder('Roboto', 16))->pageNumber(false);
         $dash = function ($v) {
             return filled($v) ? $v : '-';
         };

@@ -6,7 +6,7 @@
 
 @section('css')
     <link href="{{ URL::asset('css/cerah-portal.css') }}?v=2" rel="stylesheet" type="text/css" />
-    <link href="{{ URL::asset('css/work-log.css') }}?v=31" rel="stylesheet" type="text/css" />
+    <link href="{{ URL::asset('css/work-log.css') }}?v=32" rel="stylesheet" type="text/css" />
 @endsection
 
 @section('content')
@@ -95,7 +95,7 @@
                             <h3 class="wl-section-title" style="margin-bottom: 4px;">Dikerjakan bersama <small style="font-weight: 500; color: var(--cs-soft);">(opsional)</small></h3>
                             <div class="wl-sub">
                                 Pilih teman satu divisi. Mereka akan menerima permintaan untuk mengonfirmasi.
-                                @if ($type === 'daily') Setelah menerima, tiap teman menambahkan turunannya sendiri (boleh untuk tanggal sebelum bergabung) dan Total selesai dijumlahkan. @endif
+                                @if ($type === 'daily') Setelah menerima, tiap teman mencatat progres hariannya sendiri (boleh untuk tanggal sebelum bergabung) dan Total selesai dijumlahkan. @endif
                             </div>
                         </div>
                         <span class="wl-pill-count" data-wl-count>0 dipilih</span>

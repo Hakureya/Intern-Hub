@@ -1,6 +1,6 @@
 {{--
-    Turunan tugas / catatan progres pada satu tugas. Param: $task.
-    - Tugas harian dengan turunan : tiap turunan = tanggal pengerjaan + Total selesai (+ catatan opsional); total & bar target di atasnya.
+    Progres Harian / catatan progres pada satu tugas. Param: $task.
+    - Tugas harian dengan progres harian : tiap progres harian = tanggal pengerjaan + Total selesai (+ catatan opsional); total & bar target di atasnya.
     - Tugas proyek                 : catatan progres bertahap (garis waktu).
     - Tugas harian pencatatan      : tidak ada bagian ini.
 --}}
@@ -15,7 +15,7 @@
     $pgPct = $pgHasTarget ? (int) min(100, floor($pgTotal * 100 / $task->target_quantity)) : 0;
     $pgPerUser = $pgEntries->filter(function ($e) { return $e->quantity !== null; })->groupBy('user_id');
 ?>
-<h4 class="wl-sub-title">{{ $pgChildren ? 'Turunan tugas' : 'Catatan progres' }}</h4>
+<h4 class="wl-sub-title">{{ $pgChildren ? 'Progres Harian' : 'Catatan progres' }}</h4>
 
 @if ($pgChildren)
     <div class="wl-target-box">
@@ -23,7 +23,7 @@
             <b>{{ number_format($pgTotal, 0, ',', '.') }}</b>
             {{ $task->quantity_unit }}
             @if ($pgHasTarget) dari {{ number_format($task->target_quantity, 0, ',', '.') }} @endif
-            <span class="wl-target-pct">@if ($pgHasTarget) {{ $pgPct }}% @else {{ $pgEntries->count() }} turunan @endif</span>
+            <span class="wl-target-pct">@if ($pgHasTarget) {{ $pgPct }}% @else {{ $pgEntries->count() }} progres harian @endif</span>
         </div>
         @if ($pgHasTarget)
             <div class="wl-bar {{ $pgPct >= 100 ? 'is-done' : ($task->isPastDeadline() ? 'is-late' : '') }}"><i style="width: {{ $pgPct }}%"></i></div>
@@ -32,7 +32,7 @@
             @if ($pgHasTarget)
                 @if ($pgPct >= 100) Target tercapai. @else Sisa {{ number_format(max(0, $task->target_quantity - $pgTotal), 0, ',', '.') }} {{ $task->quantity_unit }}. @endif
             @else
-                Total selesai dari seluruh turunan.
+                Total selesai dari seluruh progres harian.
             @endif
             @if ($task->deadline)
                 Tenggat {{ $task->deadline->locale('id')->translatedFormat('d M Y') }}@if ($pgPct < 100 && $task->isPastDeadline()) (sudah lewat)@endif.
@@ -49,7 +49,7 @@
 @endif
 
 @if ($pgEntries->isEmpty())
-    <div class="wl-hint" style="margin-bottom: 10px;">{{ $pgChildren ? 'Belum ada turunan. Tambahkan pengerjaan hari ini di bawah.' : 'Belum ada catatan progres.' }}</div>
+    <div class="wl-hint" style="margin-bottom: 10px;">{{ $pgChildren ? 'Belum ada progres harian. Catat pengerjaan hari ini di bawah.' : 'Belum ada catatan progres.' }}</div>
 @else
     <div class="wl-tl">
         @foreach ($pgEntries as $e)
@@ -64,7 +64,7 @@
                         @endif
                         @if ($task->canRemoveProgressBy($pgMe, $e))
                             <form method="POST" action="{{ route('work-logs.progress.destroy', [$task, $e]) }}" class="wl-tl-del"
-                                data-confirm="Hapus {{ $pgChildren ? 'turunan' : 'catatan' }} ini?" data-confirm-title="Hapus {{ $pgChildren ? 'turunan' : 'catatan' }}?" data-confirm-ok="Ya, hapus" data-confirm-tone="danger">
+                                data-confirm="Hapus {{ $pgChildren ? 'progres harian' : 'catatan' }} ini?" data-confirm-title="Hapus {{ $pgChildren ? 'progres harian' : 'catatan' }}?" data-confirm-ok="Ya, hapus" data-confirm-tone="danger">
                                 @csrf @method('DELETE')
                                 <button type="submit" class="wl-tl-del-btn" title="Hapus"><i class="mdi mdi-close"></i></button>
                             </form>
@@ -107,7 +107,7 @@
         @foreach (['entry_date', 'quantity', 'note'] as $k)
             @error($k) <div class="wl-error">{{ $message }}</div> @enderror
         @endforeach
-        <button type="submit" class="wl-btn wl-btn--primary"><i class="mdi mdi-plus"></i> {{ $pgChildren ? 'Tambah turunan' : 'Tambah catatan' }}</button>
+        <button type="submit" class="wl-btn wl-btn--primary"><i class="mdi mdi-plus"></i> {{ $pgChildren ? 'Catat progres harian' : 'Tambah catatan' }}</button>
     </form>
 @endif
 @endif

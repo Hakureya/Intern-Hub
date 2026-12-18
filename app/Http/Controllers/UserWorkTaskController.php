@@ -48,7 +48,7 @@ class UserWorkTaskController extends Controller
             ->inMonth($month)
             ->where('work_tasks.type', $type)
             ->when($type === WorkTask::TYPE_DAILY, function ($q) use ($kind) {
-                $q->ofKind($kind); // tab: pencatatan tugas harian / tugas harian lanjutan
+                $q->ofKind($kind); // tab: dicatat setelah selesai / dicatat bertahap
             })
             ->when($search !== '', function ($q) use ($search) {
                 $q->search($search);
@@ -222,7 +222,7 @@ class UserWorkTaskController extends Controller
      * Rentang tanggal tugas yang dicatat peserta:
      * tanggal mulai tidak boleh di masa depan dan tidak sebelum periode magang dimulai;
      * tanggal selesai tidak boleh sebelum tanggal mulai. Pada tugas proyek ($allowFutureEnd) tanggal selesai boleh setelah
-     * hari ini dan otomatis menjadi tenggat; pada pencatatan tugas harian tanggal selesai tidak boleh melewati hari ini.
+     * hari ini dan otomatis menjadi tenggat; pada dicatat setelah selesai tanggal selesai tidak boleh melewati hari ini.
      */
     private function dateRules($user, bool $allowFutureEnd = false): array
     {
@@ -262,7 +262,7 @@ class UserWorkTaskController extends Controller
 
     /**
      * Aturan isian tugas harian.
-     * Dengan turunan: satuan wajib, target total opsional (tanggal & jumlah diisi per turunan).
+     * Dengan progres harian: satuan wajib, target total opsional (tanggal & jumlah diisi per progres harian).
      * Pencatatan: tanggal mulai, tanggal selesai, Total selesai (+ status pengerjaan).
      */
     private function dailyRules($user, $keepCategory = null, bool $children = false, $minDeadline = null): array
@@ -275,7 +275,7 @@ class UserWorkTaskController extends Controller
         ];
 
         if ($children) {
-            // Tugas harian lanjutan: tenggat opsional. Pencatatan tugas harian tidak punya tenggat.
+            // Dicatat bertahap: tenggat opsional. Dicatat setelah selesai tidak punya tenggat.
             $rules['deadline'] = ['nullable', 'date', 'after_or_equal:' . ($minDeadline ?: 'today')];
             $rules['target_quantity'] = 'nullable|integer|min:1|max:1000000';
         } else {
@@ -292,7 +292,7 @@ class UserWorkTaskController extends Controller
             'category.in' => 'Kategori tidak valid.',
             'quantity.integer' => 'Total selesai harus berupa angka bulat.',
             'quantity.min' => 'Total selesai tidak boleh negatif.',
-            'quantity_unit.required' => 'Jenis satuan wajib diisi untuk tugas harian lanjutan.',
+            'quantity_unit.required' => 'Jenis satuan wajib diisi untuk tugas yang dicatat bertahap.',
             'quantity_unit.required_with' => 'Jenis satuan wajib diisi bila jumlah diisi.',
             'target_quantity.min' => 'Target minimal 1.',
             'deadline.date' => 'Tenggat tidak valid.',
@@ -319,7 +319,7 @@ class UserWorkTaskController extends Controller
             'link_urls.*.url' => 'Tautan harus diawali http:// atau https://.',
         ]));
 
-        // Kolaborasi hanya untuk tugas dengan turunan; pencatatan tetap milik satu orang.
+        // Kolaborasi hanya untuk tugas dengan progres harian; pencatatan tetap milik satu orang.
         $partnerIds = $children ? array_values(array_unique(array_map('intval', $data['partners'] ?? []))) : [];
         if (array_diff($partnerIds, $this->partnerCandidates($me)->pluck('id')->all())) {
             return back()->withInput()->withErrors(['partners' => 'Teman yang dipilih harus satu divisi dengan Anda.']);
@@ -365,7 +365,7 @@ class UserWorkTaskController extends Controller
             $assignee = WorkTaskAssignee::create([
                 'work_task_id' => $task->id,
                 'user_id' => $me->id,
-                // Pencatatan langsung diajukan; tugas dengan turunan diajukan setelah turunannya terisi.
+                // Pencatatan langsung diajukan; tugas dengan progres harian diajukan setelah progres hariannya terisi.
                 'status' => $children ? WorkTaskAssignee::BELUM : WorkTaskAssignee::MENUNGGU,
                 'submitted_at' => $children ? null : now(),
             ]);
@@ -383,7 +383,7 @@ class UserWorkTaskController extends Controller
         });
 
         if ($children) {
-            flash()->success('Berhasil', 'Tugas dibuat. Tambahkan turunan (tanggal pengerjaan + Total selesai) di bawah.'
+            flash()->success('Berhasil', 'Tugas dibuat. Catat progres harian (tanggal pengerjaan + Total selesai) di bawah.'
                 . ($partnerIds ? ' Permintaan dikirim ke teman.' : ''));
 
             return redirect()->route('user.work-logs.show', $task);
@@ -960,6 +960,71 @@ class UserWorkTaskController extends Controller
         abort_if($mine->status === WorkTaskAssignee::SUDAH, 403, 'Tugas sudah disetujui, lampiran tidak dapat diubah.');
 
         return $mine;
+    }
+
+    /** Daftar kategori aktivitas tugas harian milik divisi peserta (beserta jumlah tugas yang memakainya). */
+    private function categoryPayload($divisionId): array
+    {
+        \App\Models\WorkCategory::seedDefaults($divisionId);
+
+        return [
+            'division_id' => (int) $divisionId,
+            'division_name' => optional(\App\Models\Division::find($divisionId))->name,
+            'categories' => \App\Models\WorkCategory::where('division_id', $divisionId)->orderBy('name')->get()->map(function ($c) {
+                $uses = WorkTask::where('type', WorkTask::TYPE_DAILY)->where('category', $c->name)
+                    ->whereHas('assignees.user', function ($q) use ($c) {
+                        $q->where('users.division_id', $c->division_id);
+                    })->count();
+
+                return ['name' => $c->name, 'uses' => $uses];
+            })->all(),
+        ];
+    }
+
+    /** Kategori divisi peserta (untuk popup "Atur kategori" di halaman Log Pekerjaan). */
+    public function categories()
+    {
+        $divisionId = (int) auth()->user()->division_id;
+        if (! $divisionId) {
+            return response()->json(['message' => 'Divisi Anda belum diatur, hubungi admin.'], 422);
+        }
+
+        return response()->json($this->categoryPayload($divisionId));
+    }
+
+    /**
+     * Peserta menambah kategori aktivitas tugas harian untuk divisinya. Kategori disimpan per divisi,
+     * sehingga langsung tersedia juga bagi teman satu divisi dan mentor divisi tersebut.
+     * Mengubah nama atau menghapus kategori tetap hanya untuk mentor/admin.
+     */
+    public function storeCategory(Request $request)
+    {
+        $divisionId = (int) auth()->user()->division_id;
+        if (! $divisionId) {
+            return response()->json(['message' => 'Divisi Anda belum diatur, hubungi admin.'], 422);
+        }
+
+        $name = trim(preg_replace('/\s+/', ' ', (string) $request->input('name')));
+        $request->merge(['name' => $name]);
+        $request->validate([
+            'name' => ['required', 'string', 'max:40'],
+        ], [
+            'name.required' => 'Nama kategori wajib diisi.',
+            'name.max' => 'Nama kategori maksimal 40 karakter.',
+        ]);
+
+        // Divisi yang belum punya daftar memakai kategori standar; isi dulu agar kategori standar tidak hilang.
+        \App\Models\WorkCategory::seedDefaults($divisionId);
+
+        $exists = \App\Models\WorkCategory::where('division_id', $divisionId)
+            ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->first();
+        if ($exists) {
+            return response()->json(['message' => 'Kategori ini sudah ada.', 'errors' => ['name' => ['Kategori "' . $exists->name . '" sudah ada di divisi Anda.']]], 422);
+        }
+
+        \App\Models\WorkCategory::create(['division_id' => $divisionId, 'name' => $name]);
+
+        return response()->json($this->categoryPayload($divisionId));
     }
 
     private function attachmentRules(): array

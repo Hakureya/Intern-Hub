@@ -1,9 +1,9 @@
 {{--
     Isian tugas harian (dipakai form peserta dan form mentor). Bentuk tugas dipilih lewat tab:
-      - Pencatatan tugas harian (tanpa turunan): judul, deskripsi, kategori aktivitas, total selesai, jenis satuan, tanggal mulai, tanggal selesai.
+      - Dicatat setelah selesai (tanpa progres harian): judul, deskripsi, kategori aktivitas, total selesai, jenis satuan, tanggal mulai, tanggal selesai.
         Tidak ada tenggat.
-      - Tugas harian lanjutan (dengan turunan): judul, kategori, deskripsi, target (opsional), jenis satuan, tenggat (opsional).
-        Tanggal pengerjaan + Total selesai diisi per turunan di halaman detail.
+      - Dicatat bertahap (dengan progres harian): judul, kategori, deskripsi, target (opsional), jenis satuan, tenggat (opsional).
+        Tanggal pengerjaan + Total selesai diisi per progres harian di halaman detail.
     Param: $task (nullable), $isEdit, $categoryGroups (grup => daftar nama), $categoryRequired (bool), $startLimit (Carbon|null), $kind (record|children, tab awal saat membuat).
     Blok khusus tab memakai atribut data-children-only / data-record-only (bisa dipakai juga di luar partial ini).
 --}}
@@ -18,19 +18,19 @@
 {{-- Tab bentuk tugas harian --}}
 @if ($isEdit)
     <div class="wl-note wl-note--blue" style="margin-bottom: 14px;">
-        <b>{{ $childrenOn ? 'Tugas harian lanjutan' : 'Pencatatan tugas harian' }}</b> &mdash; jenis tugas tidak dapat diubah setelah dibuat.
+        <b>{{ $childrenOn ? 'Dicatat bertahap' : 'Dicatat setelah selesai' }}</b> &mdash; jenis tugas tidak dapat diubah setelah dibuat.
     </div>
 @else
     <input type="hidden" name="has_children" value="{{ $childrenOn ? '1' : '0' }}">
     <div class="wl-kindtabs wl-kindtabs--form" role="tablist" aria-label="Bentuk tugas harian">
         <button type="button" role="tab" class="wl-kindtab {{ $childrenOn ? '' : 'is-active' }}" data-kind-tab="record" aria-selected="{{ $childrenOn ? 'false' : 'true' }}">
-            <i class="mdi mdi-pencil-box-outline"></i> Pencatatan tugas harian</button>
+            <i class="mdi mdi-pencil-box-outline"></i> Dicatat setelah selesai</button>
         <button type="button" role="tab" class="wl-kindtab {{ $childrenOn ? 'is-active' : '' }}" data-kind-tab="children" aria-selected="{{ $childrenOn ? 'true' : 'false' }}">
-            <i class="mdi mdi-calendar-multiple-check"></i> Tugas harian lanjutan</button>
+            <i class="mdi mdi-calendar-multiple-check"></i> Dicatat bertahap</button>
     </div>
     <div class="wl-hint">
         <span data-record-only @if ($childrenOn) hidden @endif>Catat pekerjaan harian yang sudah dikerjakan: satu tugas dengan tanggal mulai, tanggal selesai, dan total selesai.</span>
-        <span data-children-only @if (! $childrenOn) hidden @endif>Untuk pekerjaan yang sama yang dikerjakan beberapa hari. Tanggal pengerjaan dan Total selesai diisi per hari (turunan) di halaman detail.</span>
+        <span data-children-only @if (! $childrenOn) hidden @endif>Untuk pekerjaan yang sama yang dikerjakan beberapa hari. Tanggal pengerjaan dan Total selesai diisi per hari (progres harian) di halaman detail.</span>
     </div>
 @endif
 
@@ -55,6 +55,7 @@
         @endforeach
     </select>
     @error('category') <div class="wl-error">{{ $message }}</div> @enderror
+
 </div>
 
 <div class="wl-field wl-field-description">
@@ -120,17 +121,17 @@
     </div>
 @endif
 
-{{-- Dengan turunan: target total opsional; tanggal & jumlah diisi di turunan --}}
+{{-- Dengan progres harian: target total opsional; tanggal & jumlah diisi di progres harian --}}
 @if (! $isEdit || $childrenOn)
     <div class="wl-date-block" data-children-only @if (! $childrenOn) hidden @endif>
         <div class="wl-hint" style="margin: -4px 0 12px;">Target total bersifat opsional. Bila diisi, bar progres tampil di daftar dan detail tugas. Tanpa target, hanya Total selesai yang ditampilkan.</div>
         @unless ($isEdit)
-            <div class="wl-note wl-note--blue" style="margin-bottom: 12px;">Setelah tugas dibuat, tambahkan turunan (tanggal pengerjaan + Total selesai) dari halaman detail. Bisa ditambah lagi untuk hari berikutnya.</div>
+            <div class="wl-note wl-note--blue" style="margin-bottom: 12px;">Setelah tugas dibuat, catat progres harian (tanggal pengerjaan + Total selesai) dari halaman detail. Bisa ditambah lagi untuk hari berikutnya.</div>
         @endunless
     </div>
 @endif
 
-{{-- Tenggat: hanya tugas harian lanjutan (pencatatan tugas harian tidak punya tenggat) --}}
+{{-- Tenggat: hanya dicatat bertahap (dicatat setelah selesai tidak punya tenggat) --}}
 @if (! $isEdit || $childrenOn)
     <div class="wl-field wl-deadline-block" data-children-only @if (! $childrenOn) hidden @endif>
         <label class="wl-label" for="deadline">Tenggat <small>(opsional)</small></label>

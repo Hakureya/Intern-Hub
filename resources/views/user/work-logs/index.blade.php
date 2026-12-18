@@ -2,7 +2,7 @@
 
 @section('css')
     <link href="{{ URL::asset('css/cerah-portal.css') }}?v=2" rel="stylesheet" type="text/css" />
-    <link href="{{ URL::asset('css/work-log.css') }}?v=31" rel="stylesheet" type="text/css" />
+    <link href="{{ URL::asset('css/work-log.css') }}?v=32" rel="stylesheet" type="text/css" />
 @endsection
 
 @section('content')
@@ -17,6 +17,9 @@
             </div>
             <div class="wl-head-actions">
                 <button type="button" class="wl-btn" data-wl-open="#wl-export"><i class="mdi mdi-file-word-outline"></i> Export dokumen</button>
+                @if ($type === 'daily')
+                    <button type="button" class="wl-btn" data-wl-open="#wl-cat-modal"><i class="mdi mdi-tag-multiple-outline"></i> Atur kategori</button>
+                @endif
                 <button type="button" class="wl-btn" data-wl-open="#wl-requests">
                     <i class="mdi mdi-account-clock-outline"></i> Daftar permintaan
                     @if ($pendingCount) <span class="wl-count">{{ $pendingCount }}</span> @endif
@@ -126,6 +129,28 @@
         </div>
     </div>
 </div>
+
+{{-- Atur kategori tugas harian: peserta melihat kategori divisinya dan bisa menambah; muncul juga untuk teman satu divisi. --}}
+@if ($type === 'daily')
+<div class="wl-modal wl" id="wl-cat-modal">
+    <div class="wl-modal-box" style="width: min(520px, 100%);">
+        <div class="wl-modal-head">
+            <h5>Kategori tugas harian</h5>
+            <button type="button" class="wl-modal-x" data-wl-close aria-label="Tutup">&times;</button>
+        </div>
+        <div class="wl-modal-body">
+            <div class="wl-hint" style="margin-bottom: 8px;" data-cat-division>Divisi {{ optional(auth()->user()->division)->name }}</div>
+            <div data-cat-list></div>
+            <div style="display: flex; gap: 8px; margin-top: 12px;">
+                <input type="text" class="wl-input" maxlength="40" placeholder="Nama kategori baru" data-cat-new>
+                <button type="button" class="wl-btn wl-btn--primary" data-cat-add>Tambah</button>
+            </div>
+            <div class="wl-error" data-cat-err hidden></div>
+            <div class="wl-hint" style="margin-top: 10px;">Kategori baru otomatis tersedia juga untuk teman satu divisi. Mengubah nama atau menghapus kategori dilakukan oleh mentor atau admin.</div>
+        </div>
+    </div>
+</div>
+@endif
 
 {{-- Popup export hasil pekerjaan ke dokumen Word --}}
 @php($exportOpen = $errors->hasAny(['export', 'type', 'period', 'categories']))
@@ -267,6 +292,51 @@
 
 @section('script')
     <script src="{{ URL::asset('js/work-log.js') }}?v=21"></script>
+    @if ($type === 'daily')
+    <script>
+        (function () {
+            var modal = document.getElementById('wl-cat-modal');
+            if (!modal) { return; }
+            var listEl = modal.querySelector('[data-cat-list]'), errEl = modal.querySelector('[data-cat-err]'),
+                inEl = modal.querySelector('[data-cat-new]'), addBtn = modal.querySelector('[data-cat-add]'),
+                token = '{{ csrf_token() }}', base = '{{ route('user.work-categories.index') }}', loaded = false;
+
+            function api(method, body) {
+                return fetch(base, { method: method, credentials: 'same-origin',
+                    headers: { 'X-CSRF-TOKEN': token, 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    body: body ? JSON.stringify(body) : undefined
+                }).then(function (r) {
+                    return r.json().catch(function () { return {}; }).then(function (j) {
+                        if (!r.ok) {
+                            var first = j.errors ? Object.keys(j.errors).map(function (k) { return j.errors[k][0]; })[0] : null;
+                            throw new Error(first || j.message || 'Terjadi kesalahan.');
+                        }
+                        return j;
+                    });
+                });
+            }
+            function fail(e) { errEl.textContent = e.message; errEl.hidden = false; }
+            function render(d) {
+                errEl.hidden = true; listEl.innerHTML = '';
+                if (!d.categories.length) { listEl.innerHTML = '<div class="wl-hint">Belum ada kategori.</div>'; }
+                d.categories.forEach(function (c) {
+                    var row = document.createElement('div'); row.className = 'wl-cat-row';
+                    var name = document.createElement('span'); name.textContent = c.name;
+                    var uses = document.createElement('small'); uses.textContent = c.uses + ' tugas';
+                    row.appendChild(name); row.appendChild(uses); listEl.appendChild(row);
+                });
+            }
+            document.querySelectorAll('[data-wl-open="#wl-cat-modal"]').forEach(function (b) {
+                b.addEventListener('click', function () { if (!loaded) { loaded = true; api('GET').then(render).catch(fail); } });
+            });
+            addBtn.addEventListener('click', function () {
+                var v = inEl.value.trim(); if (!v) { return; }
+                api('POST', { name: v }).then(function (d) { inEl.value = ''; render(d); }).catch(fail);
+            });
+            inEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addBtn.click(); } });
+        })();
+    </script>
+    @endif
     <script>
         (function () {
             var form = document.getElementById('wl-export-form');

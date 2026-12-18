@@ -38,7 +38,7 @@ class ViewerWorkTaskController extends Controller
             ->inMonth($month)
             ->where('work_tasks.type', $type)
             ->when($type === WorkTask::TYPE_DAILY, function ($q) use ($kind) {
-                $q->ofKind($kind); // tab: pencatatan tugas harian / tugas harian lanjutan
+                $q->ofKind($kind); // tab: dicatat setelah selesai / dicatat bertahap
             })
             ->when($search !== '', function ($q) use ($search) {
                 $q->search($search);

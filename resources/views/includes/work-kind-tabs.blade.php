@@ -1,6 +1,6 @@
 {{--
-    Tab tugas harian di daftar log pekerjaan: "Semua" (pencatatan + lanjutan), "Pencatatan tugas harian" (tanpa turunan)
-    dan "Tugas harian lanjutan" (dengan turunan).
+    Tab tugas harian di daftar log pekerjaan: "Semua" (pencatatan + lanjutan), "Dicatat setelah selesai" (tanpa progres harian)
+    dan "Dicatat bertahap" (dengan progres harian).
     Param: $route (nama route daftar), $tq (filter yang ikut terbawa), $kind (all|record|children), $kindCounts.
 --}}
 <div class="wl-kindtabs">

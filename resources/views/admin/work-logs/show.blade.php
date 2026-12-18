@@ -43,7 +43,7 @@
         <div class="wl-detail-grid wl-detail-grid--stack">
             <div class="wl-card" style="position: relative;">
                 <div class="wl-assign-head">
-                    <h3 class="wl-detail-title"><span class="wl-code">{{ $task->code }}</span> {{ $task->title }}</h3>
+                    <h3 class="wl-detail-title">{{ $task->title }}</h3>
                     {{-- Pojok kanan atas: penanda dicatat peserta, waktu tenggat, dan status pekerjaan (ringkasan seluruh peserta). --}}
                     <div class="wl-head-flags">
                         @if ($task->is_self)

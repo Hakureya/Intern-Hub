@@ -4,7 +4,7 @@
 @php($isSelf = $isEdit && $task->is_self)
 
 @section('css')
-    <link href="{{ URL::asset('css/work-log.css') }}?v=31" rel="stylesheet" type="text/css" />
+    <link href="{{ URL::asset('css/work-log.css') }}?v=32" rel="stylesheet" type="text/css" />
 @endsection
 
 @section('breadcrumb')
@@ -107,7 +107,7 @@
                     <div class="wl-section-head">
                         <div>
                             <h3 class="wl-section-title" style="margin-bottom: 4px;">Pilih peserta magang <span class="req" style="color: var(--cs-rose)">*</span></h3>
-                            <div class="wl-sub">{{ $isEdit ? 'Centang untuk menambah peserta, hapus centang untuk mengeluarkan peserta dari tugas ini.' . ($isSelf ? ' Catatan progres (turunan) peserta yang dikeluarkan tetap tersimpan.' : '') : 'Klik kartu untuk memilih peserta. Pekerjaan akan dibuat untuk setiap peserta terpilih.' }}</div>
+                            <div class="wl-sub">{{ $isEdit ? 'Centang untuk menambah peserta, hapus centang untuk mengeluarkan peserta dari tugas ini.' . ($isSelf ? ' Catatan progres (progres harian) peserta yang dikeluarkan tetap tersimpan.' : '') : 'Klik kartu untuk memilih peserta. Pekerjaan akan dibuat untuk setiap peserta terpilih.' }}</div>
                         </div>
                         <span class="wl-pill-count" data-wl-count>0 dipilih</span>
                     </div>

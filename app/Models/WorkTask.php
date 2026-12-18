@@ -91,7 +91,7 @@ class WorkTask extends Model
         if (! $user || $user->isViewer() || ! $this->isVisibleTo($user)) {
             return false;
         }
-        // Tugas harian pencatatan (tanpa turunan) tidak punya turunan/catatan progres.
+        // Tugas harian pencatatan (tanpa progres harian) tidak punya progres harian/catatan progres.
         if ($this->isDaily() && ! $this->has_children) {
             return false;
         }
@@ -103,7 +103,7 @@ class WorkTask extends Model
         return $mine && ! in_array($mine->status, [WorkTaskAssignee::SUDAH, WorkTaskAssignee::BATAL], true);
     }
 
-    /** Peserta yang masih mengerjakan boleh mengundang teman ke tugas yang ia/rekannya buat (proyek, atau harian dengan turunan). */
+    /** Peserta yang masih mengerjakan boleh mengundang teman ke tugas yang ia/rekannya buat (proyek, atau harian dengan progres harian). */
     public function canInviteBy(?User $user): bool
     {
         if (! $user || $user->isViewer() || ! $this->is_self) {
@@ -134,13 +134,13 @@ class WorkTask extends Model
         return $this->type === self::TYPE_DAILY;
     }
 
-    /** Bentuk tugas harian pada tab: pencatatan (tanpa turunan) atau lanjutan (dengan turunan). */
+    /** Bentuk tugas harian pada tab: pencatatan (tanpa progres harian) atau lanjutan (dengan progres harian). */
     public const KIND_RECORD = 'record';
     public const KIND_CHILDREN = 'children';
 
     public const KIND_LABELS = [
-        self::KIND_RECORD => 'Pencatatan tugas harian',
-        self::KIND_CHILDREN => 'Tugas harian lanjutan',
+        self::KIND_RECORD => 'Dicatat setelah selesai',
+        self::KIND_CHILDREN => 'Dicatat bertahap',
     ];
 
     public static function kindParam($value): string
@@ -156,7 +156,7 @@ class WorkTask extends Model
         return in_array($value, [self::KIND_RECORD, self::KIND_CHILDREN], true) ? $value : self::KIND_ALL;
     }
 
-    /** Nama bentuk tugas untuk tampilan: Tugas proyek / Pencatatan tugas harian / Tugas harian lanjutan. */
+    /** Nama bentuk tugas untuk tampilan: Tugas proyek / Dicatat setelah selesai / Dicatat bertahap. */
     public function kindLabel(): string
     {
         if (! $this->isDaily()) {
@@ -409,8 +409,8 @@ class WorkTask extends Model
         $start = Carbon::createFromFormat('!Y-m', $month)->startOfMonth()->toDateString();
         $end = Carbon::createFromFormat('!Y-m', $month)->endOfMonth()->toDateString();
 
-        // Tugas biasa: dihitung pada bulan tanggal selesainya. Tugas dengan turunan: tampil di bulan mulai, bulan tenggat,
-        // bulan-bulan di antaranya, dan setiap bulan yang memiliki turunan (agar tetap terlihat selama dikerjakan).
+        // Tugas biasa: dihitung pada bulan tanggal selesainya. Tugas dengan progres harian: tampil di bulan mulai, bulan tenggat,
+        // bulan-bulan di antaranya, dan setiap bulan yang memiliki progres harian (agar tetap terlihat selama dikerjakan).
         return $query->where(function ($q) use ($start, $end) {
             $q->whereRaw(
                 'COALESCE(work_tasks.end_date, work_tasks.deadline, work_tasks.worked_on, work_tasks.start_date, DATE(work_tasks.created_at)) BETWEEN ? AND ?',

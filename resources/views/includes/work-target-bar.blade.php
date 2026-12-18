@@ -1,4 +1,4 @@
-{{-- Ringkasan tugas dengan turunan di daftar: bar progres bila ada target, selain itu Total selesai. Param: $task (dengan progress_sum_quantity bila ada). --}}
+{{-- Ringkasan tugas dengan progres harian di daftar: bar progres bila ada target, selain itu Total selesai. Param: $task (dengan progress_sum_quantity bila ada). --}}
 @if ($task->has_children)
     @if ($task->hasTarget())
         <?php $pct = $task->progressPercent(); $late = $pct < 100 && $task->isPastDeadline(); ?>
@@ -10,6 +10,6 @@
             </span>
         </div>
     @else
-        <span class="wl-bar-text">Total {{ number_format($task->progressTotal(), 0, ',', '.') }} {{ $task->quantity_unit }} dari turunan tugas</span>
+        <span class="wl-bar-text">Total {{ number_format($task->progressTotal(), 0, ',', '.') }} {{ $task->quantity_unit }} dari progres harian</span>
     @endif
 @endif

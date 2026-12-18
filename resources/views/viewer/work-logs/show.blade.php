@@ -15,7 +15,7 @@
         <div class="wl-detail-grid wl-detail-grid--stack">
             <div class="wl-card">
                 <div class="wl-assign-head">
-                    <h3 class="wl-detail-title"><span class="wl-code">{{ $task->code }}</span> {{ $task->title }}</h3>
+                    <h3 class="wl-detail-title">{{ $task->title }}</h3>
                     <div class="wl-head-flags">
                         <span class="wl-badge wl-badge--info">{{ $task->isDaily() ? 'Tugas harian' : ($task->is_self ? 'Dicatat peserta' : 'Dari mentor') }}</span>
                     </div>

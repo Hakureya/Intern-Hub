@@ -23,6 +23,15 @@ class DocxBuilder
     private $body = '';
     private $font;
     private $baseSize;
+    private $pageNumber = true;
+
+    /** Tampilkan nomor halaman di footer (bawaan: ya). */
+    public function pageNumber(bool $on): self
+    {
+        $this->pageNumber = $on;
+
+        return $this;
+    }
 
     public function __construct(string $font = 'Roboto', int $baseSize = 16)
     {
@@ -230,7 +239,7 @@ class DocxBuilder
             . '<Default Extension="xml" ContentType="application/xml"/>'
             . '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
             . '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
-            . '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>'
+            . ($this->pageNumber ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : '')
             . '</Types>');
 
         $zip->addFromString('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -241,7 +250,7 @@ class DocxBuilder
         $zip->addFromString('word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
-            . '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>'
+            . ($this->pageNumber ? '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' : '')
             . '</Relationships>');
 
         $font = self::esc($this->font);
@@ -253,19 +262,21 @@ class DocxBuilder
             . '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>'
             . '</w:styles>');
 
-        $zip->addFromString('word/footer1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            . '<w:ftr ' . $ns . '><w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
-            . '<w:r><w:rPr><w:color w:val="7F7F7F"/><w:sz w:val="14"/></w:rPr><w:t xml:space="preserve">Halaman </w:t></w:r>'
-            . '<w:r><w:rPr><w:color w:val="7F7F7F"/><w:sz w:val="14"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r>'
-            . '<w:r><w:rPr><w:color w:val="7F7F7F"/><w:sz w:val="14"/></w:rPr><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
-            . '<w:r><w:rPr><w:color w:val="7F7F7F"/><w:sz w:val="14"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r>'
-            . '<w:r><w:rPr><w:color w:val="7F7F7F"/><w:sz w:val="14"/></w:rPr><w:t>1</w:t></w:r>'
-            . '<w:r><w:rPr><w:color w:val="7F7F7F"/><w:sz w:val="14"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>'
-            . '</w:p></w:ftr>');
+        if ($this->pageNumber) {
+            $zip->addFromString('word/footer1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<w:ftr ' . $ns . '><w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
+                . '<w:r><w:rPr><w:color w:val="7F7F7F"/><w:sz w:val="14"/></w:rPr><w:t xml:space="preserve">Halaman </w:t></w:r>'
+                . '<w:r><w:rPr><w:color w:val="7F7F7F"/><w:sz w:val="14"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r>'
+                . '<w:r><w:rPr><w:color w:val="7F7F7F"/><w:sz w:val="14"/></w:rPr><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
+                . '<w:r><w:rPr><w:color w:val="7F7F7F"/><w:sz w:val="14"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r>'
+                . '<w:r><w:rPr><w:color w:val="7F7F7F"/><w:sz w:val="14"/></w:rPr><w:t>1</w:t></w:r>'
+                . '<w:r><w:rPr><w:color w:val="7F7F7F"/><w:sz w:val="14"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>'
+                . '</w:p></w:ftr>');
+        }
 
         $zip->addFromString('word/document.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<w:document ' . $ns . '><w:body>' . $this->body
-            . '<w:sectPr><w:footerReference w:type="default" r:id="rId2"/>'
+            . '<w:sectPr>' . ($this->pageNumber ? '<w:footerReference w:type="default" r:id="rId2"/>' : '')
             . '<w:pgSz w:w="11906" w:h="16838"/>'
             . '<w:pgMar w:top="720" w:right="720" w:bottom="900" w:left="720" w:header="400" w:footer="400" w:gutter="0"/></w:sectPr>'
             . '</w:body></w:document>');

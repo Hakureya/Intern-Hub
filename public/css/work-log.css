@@ -360,7 +360,7 @@
 @media (prefers-reduced-motion: reduce) { .wl-head--batik::before { animation: none; } }
 @media (max-width: 640px) { .wl-head--batik { padding: 22px 18px; } .wl-head--batik::before { width: 220%; } }
 
-/* Tab bentuk tugas harian: pencatatan tugas harian / tugas harian lanjutan (daftar dan form) */
+/* Tab bentuk tugas harian: dicatat setelah selesai / dicatat bertahap (daftar dan form) */
 .wl-kindtabs { display: flex; gap: 8px; flex-wrap: wrap; margin: -4px 0 14px; }
 .wl-kindtab { display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border: 1px solid var(--cs-line, #d9e7ef); border-radius: 999px;
     background: #fff; font: inherit; font-weight: 700; font-size: 13px; color: var(--cs-muted, #6d808e); text-decoration: none; cursor: pointer; line-height: 1.3; }
